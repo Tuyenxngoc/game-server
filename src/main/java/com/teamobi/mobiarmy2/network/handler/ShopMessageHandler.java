@@ -44,21 +44,29 @@ public class ShopMessageHandler extends BaseMessageHandler {
         byte unit = dis.readByte();
         byte itemIndex = dis.readByte();
         byte quantity = dis.readByte();
-        if (itemIndex < 0 || itemIndex >= FightItemManager.FIGHT_ITEMS.size()) {
+        if (quantity <= 0 || itemIndex < 0 || itemIndex >= FightItemManager.FIGHT_ITEMS.size()) {
             return;
         }
         if (us().getFightItems()[itemIndex] + quantity > GameConstants.MAX_FIGHT_ITEM_QUANTITY) {
             return;
         }
         if (unit == 0) {
-            int total = FightItemManager.FIGHT_ITEMS.get(itemIndex).getBuyXu() * quantity;
-            if (us().getXu() < total || total < 0) {
+            int unitPrice = FightItemManager.FIGHT_ITEMS.get(itemIndex).getBuyXu();
+            if (unitPrice <= 0) {
+                return;
+            }
+            int total = unitPrice * quantity;
+            if (us().getXu() < total || total <= 0) {
                 return;
             }
             us().updateXu(-total);
         } else {
-            int total = FightItemManager.FIGHT_ITEMS.get(itemIndex).getBuyLuong() * quantity;
-            if (us().getLuong() < total || total < 0) {
+            int unitPrice = FightItemManager.FIGHT_ITEMS.get(itemIndex).getBuyLuong();
+            if (unitPrice <= 0) {
+                return;
+            }
+            int total = unitPrice * quantity;
+            if (us().getLuong() < total || total <= 0) {
                 return;
             }
             us().updateLuong(-total);

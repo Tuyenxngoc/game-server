@@ -5,6 +5,7 @@ import com.teamobi.mobiarmy2.constant.GameString;
 import com.teamobi.mobiarmy2.constant.UserState;
 import com.teamobi.mobiarmy2.dao.UserDAO;
 import com.teamobi.mobiarmy2.entity.User;
+import com.teamobi.mobiarmy2.fight.FightWait;
 import com.teamobi.mobiarmy2.fight.bot.BotCommandHandler;
 import com.teamobi.mobiarmy2.network.Message;
 import com.teamobi.mobiarmy2.network.Session;
@@ -37,72 +38,109 @@ public class FightWaitMessageHandler extends BaseMessageHandler {
     }
 
     public void openLuckyGift(Message ms) throws IOException {
+        FightWait fightWait = fw();
+        if (fightWait == null) {
+            return;
+        }
         byte index = ms.reader().readByte();
-        fw().openGiftBoxAfterFight(us().getUserId(), index);
+        fightWait.openGiftBoxAfterFight(us().getUserId(), index);
     }
 
     public void handleChatMessage(Message ms) throws IOException {
+        FightWait fightWait = fw();
+        if (fightWait == null) {
+            return;
+        }
         String message = ms.reader().readUTF().trim();
         if (message.isEmpty() || message.length() > 100) {
             return;
         }
-        if (us().getState() == UserState.WAIT_FIGHT && BotCommandHandler.tryHandle(us().getUserId(), message, fw())) {
+        if (us().getState() == UserState.WAIT_FIGHT && BotCommandHandler.tryHandle(us().getUserId(), message, fightWait)) {
             return;
         }
-        fw().chatMessage(us().getUserId(), message);
+        fightWait.chatMessage(us().getUserId(), message);
     }
 
     public void handleKickPlayer(Message ms) throws IOException {
+        FightWait fightWait = fw();
+        if (fightWait == null) {
+            return;
+        }
         int userId = ms.reader().readInt();
-        fw().kickPlayer(us().getUserId(), userId);
+        fightWait.kickPlayer(us().getUserId(), userId);
     }
 
     public void setReady(Message ms) throws IOException {
+        FightWait fightWait = fw();
+        if (fightWait == null) {
+            return;
+        }
         boolean ready = ms.reader().readBoolean();
-        fw().setReady(ready, us().getUserId());
+        fightWait.setReady(ready, us().getUserId());
     }
 
     public void handleSetPasswordFightWait(Message ms) throws IOException {
+        FightWait fightWait = fw();
+        if (fightWait == null) {
+            return;
+        }
         String password = ms.reader().readUTF().trim();
         if (password.isEmpty() || password.length() > 10 || !Utils.isAlphanumeric(password)) {
             return;
         }
-        fw().setPassRoom(password, us().getUserId());
+        fightWait.setPassRoom(password, us().getUserId());
     }
 
     public void handleSetMoneyFightWait(Message ms) throws IOException {
+        FightWait fightWait = fw();
+        if (fightWait == null) {
+            return;
+        }
         int xu = ms.reader().readInt();
         if (xu < 0) {
             return;
         }
-        fw().setMoney(xu, us().getUserId());
+        fightWait.setMoney(xu, us().getUserId());
     }
 
     public void handleStartGame() {
-        if (us().getState() != UserState.WAIT_FIGHT) {
+        FightWait fightWait = fw();
+        if (us().getState() != UserState.WAIT_FIGHT || fightWait == null) {
             return;
         }
         if (serverManager.isMaintenanceMode()) {
             messageSender.sendServerMessage(us(), GameString.MAINTENANCE_CANNOT_START_GAME);
             return;
         }
-        fw().startGame(us().getUserId());
+        fightWait.startGame(us().getUserId());
     }
 
     public void handleSetFightWaitName(Message ms) throws IOException {
+        FightWait fightWait = fw();
+        if (fightWait == null) {
+            return;
+        }
         String name = ms.reader().readUTF().trim();
         if (name.isEmpty() || name.length() > 20 || !Utils.isAlphanumeric(name)) {
             return;
         }
-        fw().setRoomName(us().getUserId(), name);
+        fightWait.setRoomName(us().getUserId(), name);
     }
 
     public void handleSetMaxPlayerFightWait(Message ms) throws IOException {
+        FightWait fightWait = fw();
+        if (fightWait == null) {
+            return;
+        }
         byte maxPlayers = ms.reader().readByte();
-        fw().setMaxPlayers(us().getUserId(), maxPlayers);
+        fightWait.setMaxPlayers(us().getUserId(), maxPlayers);
     }
 
     public void handleChoseItemFight(Message ms) throws IOException {
+        FightWait fightWait = fw();
+        if (fightWait == null) {
+            return;
+        }
         DataInputStream dis = ms.reader();
         byte[] items = new byte[8];
 
@@ -114,29 +152,38 @@ public class FightWaitMessageHandler extends BaseMessageHandler {
                 items[i] = -1;
             }
         }
-        fw().setItems(us().getUserId(), items);
+        fightWait.setItems(us().getUserId(), items);
     }
 
     public void handleChangeTeam() {
-        if (us().getState() != UserState.WAIT_FIGHT) {
+        FightWait fightWait = fw();
+        if (us().getState() != UserState.WAIT_FIGHT || fightWait == null) {
             return;
         }
-        fw().changeTeam(us());
+        fightWait.changeTeam(us());
     }
 
     public void handleSelectMap(Message ms) throws IOException {
+        FightWait fightWait = fw();
+        if (fightWait == null) {
+            return;
+        }
         byte mapId = ms.reader().readByte();
-        fw().setMap(us().getUserId(), mapId);
+        fightWait.setMap(us().getUserId(), mapId);
     }
 
     public void handleFindPlayerWait(Message ms) throws IOException {
+        FightWait fightWait = fw();
+        if (fightWait == null) {
+            return;
+        }
         DataInputStream dis = ms.reader();
         boolean find = dis.readBoolean();
         if (find) {
-            fw().findPlayer(us().getUserId());
+            fightWait.findPlayer(us().getUserId());
         } else {
             int userId = dis.readInt();
-            fw().inviteToRoom(us().getUserId(), userId);
+            fightWait.inviteToRoom(us().getUserId(), userId);
         }
     }
 
@@ -145,7 +192,7 @@ public class FightWaitMessageHandler extends BaseMessageHandler {
         User us = null;
         if (userId == us().getUserId()) {
             us = us();
-        } else if (us().isNotWaiting()) {
+        } else if (fw() != null) {
             us = fw().getUserByUserId(userId);
         }
         ms = new Message(Cmd.PLAYER_DETAIL);

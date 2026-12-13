@@ -238,7 +238,8 @@ public class InventoryMessageHandler extends BaseMessageHandler {
             if (userAction == null) {
                 return;
             }
-            switch (userAction) {
+            try {
+                switch (userAction) {
                 case INSERT_GEM_INTO_EQUIPMENT -> {
                     EquipmentChest equip = equipList.getFirst();
                     SpecialItemChest specialItem = specialItemList.getFirst();
@@ -316,10 +317,11 @@ public class InventoryMessageHandler extends BaseMessageHandler {
                         messageSender.sendServerMessage(us(), fabricateItem.getCompletionMessage());
                     }
                 }
+                }
+            } finally {
+                //Đặt lại dữ liệu kể cả khi return sớm
+                userAction = null;
             }
-
-            //Đặt lại dữ liệu
-            userAction = null;
         }
     }
 
@@ -766,11 +768,15 @@ public class InventoryMessageHandler extends BaseMessageHandler {
                 sendMessage(ms);
             }
             case 2 -> {//Xác nhận bán trang bị
-                if (userAction == UserAction.REMOVE_GEM_FROM_EQUIPMENT) {//Xác nhận tháo ngọc
-                    if (us().getXu() < totalTransactionAmount) {
-                        messageSender.sendServerMessage(us(), GameString.INSUFFICIENT_FUNDS);
-                        return;
-                    }
+                try {
+                    if (userAction == UserAction.REMOVE_GEM_FROM_EQUIPMENT) {//Xác nhận tháo ngọc
+                        if (equipList.isEmpty()) {
+                            return;
+                        }
+                        if (us().getXu() < totalTransactionAmount) {
+                            messageSender.sendServerMessage(us(), GameString.INSUFFICIENT_FUNDS);
+                            return;
+                        }
 
                     //Trừ phí tháo ngọc
                     us().updateXu(-totalTransactionAmount);
@@ -823,10 +829,12 @@ public class InventoryMessageHandler extends BaseMessageHandler {
                     for (EquipmentChest validEquipment : equipList) {
                         us().updateInventory(null, validEquipment, null, null);
                     }
-                    us().updateXu(totalTransactionAmount);
-                    messageSender.sendServerMessage(us(), GameString.PURCHASE_SUCCESS);
+                        us().updateXu(totalTransactionAmount);
+                        messageSender.sendServerMessage(us(), GameString.PURCHASE_SUCCESS);
+                    }
+                } finally {
+                    userAction = null;
                 }
-                userAction = null;
             }
         }
     }

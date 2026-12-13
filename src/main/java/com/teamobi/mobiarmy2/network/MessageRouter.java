@@ -1,13 +1,26 @@
 package com.teamobi.mobiarmy2.network;
 
 import com.teamobi.mobiarmy2.constant.Cmd;
+import com.teamobi.mobiarmy2.constant.UserState;
+import com.teamobi.mobiarmy2.entity.User;
 import com.teamobi.mobiarmy2.network.handler.*;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 
+import java.io.IOException;
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
+
 @Slf4j
 public class MessageRouter {
+    static final int MAX_MALFORMED_PACKETS = 5;
+
+    private static final Map<Byte, Set<UserState>> ALLOWED_STATES = buildAllowedStates();
+
+    private final Session session;
     @Getter
     private final AuthMessageHandler authMessageHandler;
     @Setter
@@ -39,13 +52,96 @@ public class MessageRouter {
     @Setter
     private CharacterMessageHandler characterMessageHandler;
 
+    private int malformedPacketCount;
+
     public MessageRouter(AuthMessageHandler authMessageHandler) {
+        this(null, authMessageHandler);
+    }
+
+    public MessageRouter(Session session, AuthMessageHandler authMessageHandler) {
+        this.session = session;
         this.authMessageHandler = authMessageHandler;
     }
 
+    private static Map<Byte, Set<UserState>> buildAllowedStates() {
+        Set<UserState> waitingOnly = EnumSet.of(UserState.WAITING);
+        Set<UserState> waitFightOnly = EnumSet.of(UserState.WAIT_FIGHT);
+        Set<UserState> fightingOnly = EnumSet.of(UserState.FIGHTING);
+        Set<UserState> trainingOnly = EnumSet.of(UserState.TRAINING);
+        Set<UserState> waitingOrWaitFight = EnumSet.of(UserState.WAITING, UserState.WAIT_FIGHT);
+        Set<UserState> inBoard = EnumSet.of(UserState.WAIT_FIGHT, UserState.FIGHTING);
+        Set<UserState> waitingOrTraining = EnumSet.of(UserState.WAITING, UserState.TRAINING);
+
+        Map<Byte, Set<UserState>> map = new HashMap<>();
+        // Lobby / Room browsing / Economy / Equipment / Character management
+        for (byte cmd : new byte[]{
+                Cmd.ROOM_LIST, Cmd.BOARD_LIST, Cmd.JOIN_BOARD, Cmd.JOIN_ANY_BOARD, Cmd.TRAINING_MAP,
+                Cmd.MISSISON, Cmd.CLAN_MONEY, Cmd.SHOP_BIETDOI, Cmd.SHOP_LINHTINH,
+                Cmd.SHOP_EQUIP, Cmd.BUY_EQUIP, Cmd.BUY_GUN, Cmd.CHOOSE_GUN, Cmd.ADD_POINT,
+                Cmd.IMBUE, Cmd.VIP_EQUIP, Cmd.GET_MORE_DAY, Cmd.CHANGE_EQUIP,
+                Cmd.FOMULA, Cmd.RULET, Cmd.LOAD_CARD
+        }) {
+            map.put(cmd, waitingOnly);
+        }
+
+        // Fight items can be purchased from both lobby and waiting room
+        map.put(Cmd.BUY_ITEM, waitingOrWaitFight);
+
+        // Waiting room controls
+        for (byte cmd : new byte[]{
+                Cmd.KICK, Cmd.READY, Cmd.SET_PASS, Cmd.SET_MONEY, Cmd.START_ARMY,
+                Cmd.SET_BOARD_NAME, Cmd.SET_MAX_PLAYER, Cmd.CHOOSE_ITEM,
+                Cmd.CHANGE_TEAM, Cmd.MAP_SELECT, Cmd.FIND_PLAYER
+        }) {
+            map.put(cmd, waitFightOnly);
+        }
+
+        // Board-wide actions (waiting room or active match)
+        for (byte cmd : new byte[]{
+                Cmd.CHAT_TO_BOARD, Cmd.LEAVE_BOARD, Cmd.GET_LUCKYGIFT
+        }) {
+            map.put(cmd, inBoard);
+        }
+
+        // Active match combat actions
+        for (byte cmd : new byte[]{
+                Cmd.MOVE_ARMY, Cmd.FIRE_ARMY, Cmd.CHECK_MAKE_HOLE,
+                Cmd.USE_ITEM, Cmd.SKIP, Cmd.UPDATE_XY, Cmd.CHECK_CROSS
+        }) {
+            map.put(cmd, fightingOnly);
+        }
+
+        // Training mode
+        map.put(Cmd.TRAINING, waitingOrTraining);
+        map.put(Cmd.TRAININGSHOOT, trainingOnly);
+
+        return Map.copyOf(map);
+    }
+
+    boolean isStateAllowed(byte cmd) {
+        Set<UserState> allowed = ALLOWED_STATES.get(cmd);
+        if (allowed == null || session == null) {
+            return true;
+        }
+        User user = session.getUser();
+        return user != null && allowed.contains(user.getState());
+    }
+
     public void onMessage(Message ms) {
+        byte cmd = ms.getCommand();
+        if (!isStateAllowed(cmd)) {
+            if (log.isDebugEnabled()) {
+                User user = session != null ? session.getUser() : null;
+                log.debug("Command {} rejected for session {} in state {}",
+                        Cmd.getCmdNameByValue(cmd),
+                        session != null ? session.getSessionId() : -1,
+                        user != null ? user.getState() : "NO_USER");
+            }
+            return;
+        }
+
         try {
-            switch (ms.getCommand()) {
+            switch (cmd) {
                 case Cmd.MORE_GAME -> resourceMessageHandler.getMoreGame();
 
                 case Cmd.GET_AGENT_PROVIDER -> authMessageHandler.handleSendAgentAndProviders();
@@ -194,10 +290,20 @@ public class MessageRouter {
 
                 case Cmd.GET_STRING -> authMessageHandler.getAgent(ms);
 
-                default -> log.warn("Command {} is not supported", ms.getCommand());
+                default -> log.warn("Command {} is not supported", cmd);
+            }
+        } catch (IOException e) {
+            malformedPacketCount++;
+            long sessionId = session != null ? session.getSessionId() : -1;
+            log.warn("Malformed payload for command {} on session {} ({}/{}): {}",
+                    cmd, sessionId, malformedPacketCount, MAX_MALFORMED_PACKETS, e.getClass().getSimpleName());
+            if (malformedPacketCount >= MAX_MALFORMED_PACKETS && session != null) {
+                log.warn("Session {} exceeded malformed packet threshold ({}), closing connection",
+                        sessionId, MAX_MALFORMED_PACKETS);
+                session.closeChannel();
             }
         } catch (Exception e) {
-            log.error("Error processing command {}: {}", ms.getCommand(), e.getMessage(), e);
+            log.error("Error processing command {}: {}", cmd, e.getMessage(), e);
         }
     }
 }

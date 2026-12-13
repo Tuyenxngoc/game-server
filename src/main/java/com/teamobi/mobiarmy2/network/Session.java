@@ -86,7 +86,7 @@ public class Session {
                 ctx.getBean(ServerManager.class),
                 ctx.getBean(HikariCPManager.class),
                 ctx.getBean(UserPersistenceService.class));
-        this.messageRouter = new MessageRouter(authMessageHandler);
+        this.messageRouter = new MessageRouter(this, authMessageHandler);
     }
 
     Session(long sessionId, Channel channel, MessageRouter messageRouter, int queueCapacity) {

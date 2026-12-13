@@ -121,15 +121,19 @@ public class RoomMessageHandler extends BaseMessageHandler {
     }
 
     public void handleLeaveBoard() {
-        if (us().getState() != UserState.WAIT_FIGHT && us().getState() != UserState.FIGHTING) {
+        FightWait fightWait = fw();
+        if ((us().getState() != UserState.WAIT_FIGHT && us().getState() != UserState.FIGHTING) || fightWait == null) {
             return;
         }
-        fw().leaveTeam(us().getUserId());
+        fightWait.leaveTeam(us().getUserId());
 
         timeSinceLeftRoom = System.currentTimeMillis();
     }
 
     public void handleJoinAnyBoard(Message ms) throws IOException {
+        if (us().isNotWaiting()) {
+            return;
+        }
 
         int type = ms.reader().readByte();
 

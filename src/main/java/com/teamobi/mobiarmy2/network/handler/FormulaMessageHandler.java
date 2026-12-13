@@ -91,7 +91,7 @@ public class FormulaMessageHandler extends BaseMessageHandler {
             return;
         }
         List<Formula> formulas = formulaMap.get(us().getActiveCharacterId());
-        if (formulas == null) {
+        if (formulas == null || level < 0 || level >= formulas.size()) {
             return;
         }
         Formula formula = formulas.get(level);
