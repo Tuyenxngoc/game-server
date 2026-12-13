@@ -71,31 +71,6 @@ public class ClanService {
         }
     }
 
-    public void updateCup(short clanId, int userId, int cupUp) {
-        if (cupUp == 0) {
-            return;
-        }
-
-        ReentrantLock lock = getClanLock(clanId);
-        lock.lock();
-        try {
-            int currentCup = clanDAO.getCup(clanId);
-            long newCup = (long) currentCup + cupUp;
-            if (newCup > GameConstants.MAX_CUP) {
-                newCup = GameConstants.MAX_CUP;
-            } else if (newCup < 0) {
-                newCup = 0;
-            }
-
-            clanDAO.updateCup(clanId, userId, (int) newCup);
-            if (cupUp > 0) {
-                clanDAO.updateClanMemberPoints(clanId, userId, cupUp * 2);
-            }
-        } finally {
-            lock.unlock();
-        }
-    }
-
     public boolean[] getClanItems(short clanId) {
         boolean[] result = new boolean[ClanItemManager.getClanItemArraySize()];
         LocalDateTime now = LocalDateTime.now();

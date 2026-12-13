@@ -22,13 +22,23 @@ import java.sql.SQLException;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class ClanFlowTest {
 
+    private Map<Byte, ClanItemShop> originalClanItems;
+    private List<LevelXpRequired> originalClanXp;
+    private List<LevelXpRequired> originalUserXp;
+
     @BeforeEach
     void setUp() {
+        originalClanItems = new TreeMap<>(ClanItemManager.CLAN_ITEM_MAP);
+        originalClanXp = new ArrayList<>(ClanXpManager.LEVEL_XP_REQUIRED_LIST);
+        originalUserXp = new ArrayList<>(UserXpManager.LEVEL_XP_REQUIRED_LIST);
+
         ClanItemManager.CLAN_ITEM_MAP.clear();
         for (byte id = 1; id <= 16; id++) {
             ClanItemManager.addClanItemShop(new ClanItemShop(id, (byte) 1, "Item " + id, (byte) 2, (byte) 1, 10000, 10));
@@ -42,7 +52,11 @@ class ClanFlowTest {
     @AfterEach
     void tearDown() {
         ClanItemManager.CLAN_ITEM_MAP.clear();
+        ClanItemManager.CLAN_ITEM_MAP.putAll(originalClanItems);
         ClanXpManager.LEVEL_XP_REQUIRED_LIST.clear();
+        ClanXpManager.LEVEL_XP_REQUIRED_LIST.addAll(originalClanXp);
+        UserXpManager.LEVEL_XP_REQUIRED_LIST.clear();
+        UserXpManager.LEVEL_XP_REQUIRED_LIST.addAll(originalUserXp);
     }
 
     private User createClanUser(byte characterId) {
@@ -161,25 +175,18 @@ class ClanFlowTest {
     }
 
     @Test
-    void updateXpAndCupAvoidOverflowAndNegativePoints() {
+    void updateXpAvoidsOverflowAndNegativePoints() {
         StubClanDAO dao = new StubClanDAO();
         dao.xp = GameConstants.MAX_XP - 5;
-        dao.cup = 5;
 
         ClanService service = new ClanService(dao, null, null);
         service.updateXp((short) 1, 7, 1000);
         assertEquals(GameConstants.MAX_XP, dao.xp, "Clan XP must clamp to MAX_XP without 32-bit overflow");
         assertEquals(1000, dao.memberPointsAdded);
 
-        // Negative cup clamps to 0 and does NOT deduct member clan_point
-        service.updateCup((short) 1, 7, -20);
-        assertEquals(0, dao.cup, "Clan cup must not go below 0");
-        assertEquals(1000, dao.memberPointsAdded, "Negative cup must not deduct clan_point");
-
-        // Positive cup adds cup*2 to member clan_point
-        service.updateCup((short) 1, 7, 15);
-        assertEquals(15, dao.cup);
-        assertEquals(1030, dao.memberPointsAdded);
+        // Negative XP does NOT deduct member clan_point
+        service.updateXp((short) 1, 7, -20);
+        assertEquals(1000, dao.memberPointsAdded, "Negative XP must not deduct clan_point");
     }
 
     @Test
@@ -292,7 +299,6 @@ class ClanFlowTest {
         int xu = 0;
         int luong = 0;
         int xp = 0;
-        int cup = 0;
         int memberPointsAdded = 0;
         int gopContributeCalls = 0;
         ClanItemJson[] items = new ClanItemJson[0];
@@ -305,11 +311,6 @@ class ClanFlowTest {
         @Override
         public int getXp(short clanId) {
             return xp;
-        }
-
-        @Override
-        public int getCup(short clanId) {
-            return cup;
         }
 
         @Override
@@ -351,11 +352,6 @@ class ClanFlowTest {
         public void updateXp(short clanId, int userId, int newXp, int newLevel) {
             this.xp = newXp;
             this.level = newLevel;
-        }
-
-        @Override
-        public void updateCup(short clanId, int userId, int newCup) {
-            this.cup = newCup;
         }
 
         @Override

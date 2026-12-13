@@ -121,21 +121,6 @@ public class ClanDAO {
         return 1;
     }
 
-    public int getCup(short clanId) {
-        try (Connection connection = hikariCPManager.getConnection();
-             PreparedStatement statement = connection.prepareStatement("SELECT cup FROM clans WHERE clan_id = ?")) {
-            statement.setShort(1, clanId);
-            try (ResultSet resultSet = statement.executeQuery()) {
-                if (resultSet.next()) {
-                    return resultSet.getInt("cup");
-                }
-            }
-        } catch (SQLException e) {
-            e.printStackTrace();
-        }
-        return 0;
-    }
-
     public void updateXu(short clanId, int xu) {
         // language=SQL
         String sql = "UPDATE clans SET xu = xu + ? WHERE clan_id = ?";
@@ -270,9 +255,10 @@ public class ClanDAO {
         try (Connection connection = hikariCPManager.getConnection();
              PreparedStatement statement = connection.prepareStatement(
                      "SELECT " +
-                             "c.clan_id, c.name, c.member_max, c.xu, c.luong, c.cup, c.xp, c.level, c.description, c.created_date, c.item, " +
+                             "c.clan_id, c.name, c.member_max, c.xu, c.luong, c.xp, c.level, c.description, c.created_date, c.item, " +
                              "a.username, " +
-                             "(SELECT COUNT(*) FROM clan_members cm WHERE cm.clan_id = c.clan_id) AS member_count " +
+                             "(SELECT COUNT(*) FROM clan_members cm WHERE cm.clan_id = c.clan_id) AS member_count, " +
+                             "COALESCE((SELECT SUM(um.cup) FROM clan_members cm INNER JOIN users um ON cm.user_id = um.user_id WHERE cm.clan_id = c.clan_id), 0) AS total_cup " +
                              "FROM clans c " +
                              "INNER JOIN users u ON c.master_id = u.user_id " +
                              "INNER JOIN accounts a ON u.account_id = a.account_id " +
@@ -289,7 +275,7 @@ public class ClanDAO {
                     clanInfoDTO.setMasterName(resultSet.getString("username"));
                     clanInfoDTO.setXu(resultSet.getInt("xu"));
                     clanInfoDTO.setLuong(resultSet.getInt("luong"));
-                    clanInfoDTO.setCup(resultSet.getInt("cup"));
+                    clanInfoDTO.setCup((int) Math.max(0L, Math.min(Integer.MAX_VALUE, resultSet.getLong("total_cup"))));
 
                     int xp = resultSet.getInt("xp");
                     int level = resultSet.getInt("level");
@@ -456,9 +442,10 @@ public class ClanDAO {
         try (Connection connection = hikariCPManager.getConnection();
              PreparedStatement statement = connection.prepareStatement(
                      "SELECT " +
-                             "c.clan_id, c.name, c.member_max, c.xu, c.luong, c.cup, c.xp, c.level, c.description, " +
+                             "c.clan_id, c.name, c.member_max, c.xu, c.luong, c.xp, c.level, c.description, " +
                              "a.username, " +
-                             "(SELECT COUNT(*) FROM clan_members cm WHERE cm.clan_id = c.clan_id) AS member_count " +
+                             "(SELECT COUNT(*) FROM clan_members cm WHERE cm.clan_id = c.clan_id) AS member_count, " +
+                             "COALESCE((SELECT SUM(um.cup) FROM clan_members cm INNER JOIN users um ON cm.user_id = um.user_id WHERE cm.clan_id = c.clan_id), 0) AS total_cup " +
                              "FROM clans c " +
                              "INNER JOIN users u ON c.master_id = u.user_id " +
                              "INNER JOIN accounts a ON u.account_id = a.account_id " +
@@ -477,7 +464,7 @@ public class ClanDAO {
                     clanInfo.setMasterName(resultSet.getString("username"));
                     clanInfo.setXu(resultSet.getInt("xu"));
                     clanInfo.setLuong(resultSet.getInt("luong"));
-                    clanInfo.setCup(resultSet.getInt("cup"));
+                    clanInfo.setCup((int) Math.max(0L, Math.min(Integer.MAX_VALUE, resultSet.getLong("total_cup"))));
 
                     int xp = resultSet.getInt("xp");
                     int level = resultSet.getInt("level");
@@ -502,15 +489,6 @@ public class ClanDAO {
                 "SET c.xp = ?, c.level = ? " +
                 "WHERE c.clan_id = ? AND cm.user_id = ?";
         hikariCPManager.update(sql, xp, level, clanId, userId);
-    }
-
-    public void updateCup(short clanId, int userId, int cup) {
-        // language=SQL
-        String sql = "UPDATE clans c " +
-                "JOIN clan_members cm ON c.clan_id = cm.clan_id " +
-                "SET c.cup = ? " +
-                "WHERE c.clan_id = ? AND cm.user_id = ?";
-        hikariCPManager.update(sql, cup, clanId, userId);
     }
 
     public void updateClanMemberPoints(short clanId, int userId, int point) {

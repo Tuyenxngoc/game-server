@@ -2222,11 +2222,10 @@ public class FightManager implements IFightManager {
                         }
                     }
 
-                    // Cộng xp và cup cho clan
+                    // Cộng xp cho clan (cup clan được tính theo tổng cup thành viên)
                     if (user.hasClan()) {
                         int clanXp = player.getAllXpUp() > 0 ? Math.max(1, player.getAllXpUp() / 10) : 0;
                         clanService.updateXp(user.getClanId(), user.getUserId(), clanXp);
-                        clanService.updateCup(user.getClanId(), user.getUserId(), player.getAllCupUp());
                     }
                 }
 
