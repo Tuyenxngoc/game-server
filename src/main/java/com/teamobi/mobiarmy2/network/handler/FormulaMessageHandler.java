@@ -50,7 +50,7 @@ public class FormulaMessageHandler extends BaseMessageHandler {
         ds.writeByte(formulaEntries.size());
         for (Formula formula : formulaEntries) {
             boolean hasRequiredItem = true;
-            boolean hasRequiredEquip = us(session).hasEquipment(formula.getRequiredEquip().getEquipIndex(), formula.getLevel());
+            boolean hasRequiredEquip = us(session).hasEquipment(formula.getRequiredEquip().getEquipIndex(), us(session).getActiveCharacterId(), formula.getLevel());
             boolean hasRequiredLevel = us(session).getCurrentLevel() >= formula.getLevelRequired();
 
             ds.writeByte(formula.getResultEquip().getEquipIndex());
@@ -127,15 +127,16 @@ public class FormulaMessageHandler extends BaseMessageHandler {
 
         //Kiểm tra có công thức hoặc đủ xu không
         SpecialItemChest material = us(session).getSpecialItemById(formula.getMaterial().getId());
-        if (material == null && us(session).getXu() < formula.getMaterial().getPriceXu()) {
+        boolean hasMaterial = material != null && material.getQuantity() >= 1;
+        int materialPriceXu = formula.getMaterial().getPriceXu();
+        if (!hasMaterial && (materialPriceXu <= 0 || us(session).getXu() < materialPriceXu)) {
             sendFormulaProcessingResult(session, GameString.ITEM_CRAFT_FAILURE);
             return;
-        } else {
-            if (material != null) {//Nếu có công thức thì thêm vào danh sách item xóa
-                itemsToRemove.add(new SpecialItemChest((short) 1, material.getItem()));
-            } else {//Nếu chưu có thì trừ xu
-                us(session).updateXu(-formula.getMaterial().getPriceXu());
-            }
+        }
+        if (hasMaterial) {//Nếu có công thức thì thêm vào danh sách item xóa
+            itemsToRemove.add(new SpecialItemChest((short) 1, material.getItem()));
+        } else {//Nếu chưa có thì trừ xu
+            us(session).updateXu(-materialPriceXu);
         }
 
         //Xoá trang bị và item yêu cầu

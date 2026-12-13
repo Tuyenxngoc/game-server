@@ -48,13 +48,15 @@ public class EquipmentChest {
 
     public void addPoints(short[] ability) {
         for (int i = 0; i < addPoints.length; i++) {
-            addPoints[i] += ability[i];
+            int sum = addPoints[i] + ability[i];
+            addPoints[i] = (byte) Math.max(Byte.MIN_VALUE, Math.min(Byte.MAX_VALUE, sum));
         }
     }
 
     public void subtractPoints(short[] ability) {
         for (int i = 0; i < addPoints.length; i++) {
-            addPoints[i] -= ability[i];
+            int diff = addPoints[i] - ability[i];
+            addPoints[i] = (byte) Math.max(Byte.MIN_VALUE, Math.min(Byte.MAX_VALUE, diff));
         }
     }
 

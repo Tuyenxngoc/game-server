@@ -252,12 +252,12 @@ public class User {
         short[] equips = new short[5];
         EquipmentChest[] equipEntries = characterEquips[activeCharacterId];
 
-        if (equipEntries[5] != null && equipEntries[5].getEquipment().isDisguise()) {
+        if (equipEntries[5] != null && !equipEntries[5].isExpired() && equipEntries[5].getEquipment().isDisguise()) {
             short[] disguiseIndexes = equipEntries[5].getEquipment().getDisguiseEquippedIndexes();
             System.arraycopy(disguiseIndexes, 0, equips, 0, 5);
         } else {
             for (byte i = 0; i < 5; i++) {
-                if (equipEntries[i] != null && !equipEntries[i].getEquipment().isDisguise()) {
+                if (equipEntries[i] != null && !equipEntries[i].isExpired() && !equipEntries[i].getEquipment().isDisguise()) {
                     equips[i] = equipEntries[i].getEquipment().getEquipIndex();
                 } else if (EquipmentManager.equipDefault != null
                         && EquipmentManager.equipDefault[activeCharacterId] != null
@@ -296,18 +296,22 @@ public class User {
         addEquipment.setPurchaseDate(LocalDateTime.now());
         addEquipment.setInUse(false);
         if (addEquipment.getAddPoints() == null) {
-            addEquipment.setAddPoints(addEquipment.getEquipment().getAddPoints());
+            byte[] templatePoints = addEquipment.getEquipment().getAddPoints();
+            addEquipment.setAddPoints(templatePoints != null ? templatePoints.clone() : new byte[5]);
         }
         if (addEquipment.getAddPercents() == null) {
-            addEquipment.setAddPercents(addEquipment.getEquipment().getAddPercents());
+            byte[] templatePercents = addEquipment.getEquipment().getAddPercents();
+            addEquipment.setAddPercents(templatePercents != null ? templatePercents.clone() : new byte[5]);
         }
         addEquipment.setEmptySlot((byte) 3);
         addEquipment.setSlots(new byte[]{-1, -1, -1});
-        addEquipment.setKey((userId << 16) | (equipmentPurchased & 0xFFFF));
+        int key;
+        do {
+            key = (userId << 16) | (equipmentPurchased & 0xFFFF);
+            equipmentPurchased++;
+        } while (equipmentChest.containsKey(key));
+        addEquipment.setKey(key);
         addEquipmentChest(addEquipment);
-
-        //Tăng số lượng trang bị mua
-        equipmentPurchased++;
 
         try {
             Message ms = new Message(Cmd.BUY_EQUIP);
@@ -679,15 +683,8 @@ public class User {
         markDirty();
     }
 
-    public boolean hasEquipment(short equipIndex, byte vipLevel) {
-        return equipmentChest.values().stream()
-                .anyMatch(equip -> equip != null && equip.getEquipment() != null &&
-                        equip.getEquipment().getEquipIndex() == equipIndex &&
-                        equip.getVipLevel() == vipLevel &&
-                        equip.getEmptySlot() == 3 &&
-                        !equip.isInUse() &&
-                        !equip.isExpired()
-                );
+    public boolean hasEquipment(short equipIndex, byte characterId, byte vipLevel) {
+        return getEquipment(equipIndex, characterId, vipLevel) != null;
     }
 
     public EquipmentChest getEquipment(short equipIndex, byte characterId, byte vipLevel) {

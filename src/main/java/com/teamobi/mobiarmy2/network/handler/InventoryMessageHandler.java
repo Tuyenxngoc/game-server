@@ -93,29 +93,40 @@ public class InventoryMessageHandler extends BaseMessageHandler {
         DataInputStream dis = ms.reader();
         byte action = dis.readByte();
         int key = dis.readInt();
-        EquipmentChest equip = us(session).getEquipmentByKey(key);
+        User user = us(session);
+        EquipmentChest equip = user.getEquipmentByKey(key);
         if (equip == null ||
-                equip.isExpired() ||
                 !equip.getEquipment().isDisguise() ||
-                equip.getEquipment().getLevelRequirement() > us(session).getCurrentLevel() ||
-                equip.getEquipment().getCharacterId() != us(session).getActiveCharacterId()
+                equip.getEquipment().getCharacterId() != user.getActiveCharacterId()
         ) {
             return;
         }
-        EquipmentChest oldEquip = us(session).getCharacterEquips()[us(session).getActiveCharacterId()][5];
-        if (oldEquip != null) {
+        EquipmentChest oldEquip = user.getCharacterEquips()[user.getActiveCharacterId()][5];
+        if (action == 0) {
+            if (oldEquip == null || oldEquip.getKey() != equip.getKey()) {
+                return;
+            }
             oldEquip.setInUse(false);
+            user.getEquipData()[user.getActiveCharacterId()][5] = -1;
+            user.getCharacterEquips()[user.getActiveCharacterId()][5] = null;
+        } else {
+            if (equip.isExpired() ||
+                    equip.getEquipment().getLevelRequirement() > user.getCurrentLevel()
+            ) {
+                return;
+            }
+            if (oldEquip != null) {
+                oldEquip.setInUse(false);
+            }
+            equip.setInUse(true);
+            user.getEquipData()[user.getActiveCharacterId()][5] = equip.getKey();
+            user.getCharacterEquips()[user.getActiveCharacterId()][5] = equip;
         }
+        user.markDirty();
         ms = new Message(Cmd.VIP_EQUIP);
         DataOutputStream ds = ms.writer();
         ds.writeByte(action);
-        if (action == 0) {
-            us(session).getEquipData()[us(session).getActiveCharacterId()][5] = -1;
-            us(session).getCharacterEquips()[us(session).getActiveCharacterId()][5] = null;
-        } else {
-            equip.setInUse(true);
-            us(session).getEquipData()[us(session).getActiveCharacterId()][5] = equip.getKey();
-            us(session).getCharacterEquips()[us(session).getActiveCharacterId()][5] = equip;
+        if (action != 0) {
             for (short a : equip.getEquipment().getDisguiseEquippedIndexes()) {
                 ds.writeShort(a);
             }
@@ -160,7 +171,12 @@ public class InventoryMessageHandler extends BaseMessageHandler {
                     equipList.add(equipment);
                 } else {//Trường hợp là ngọc
                     SpecialItemChest specialItem = us(session).getSpecialItemById((byte) id);
-                    if (specialItem == null || specialItem.getItem() == null || specialItem.getQuantity() < quantity || specialItemList.contains(specialItem)) {
+                    if (specialItem == null || specialItem.getItem() == null || specialItem.getQuantity() < quantity) {
+                        continue;
+                    }
+                    boolean alreadySelected = specialItemList.stream()
+                            .anyMatch(selected -> selected.getItem().getId() == specialItem.getItem().getId());
+                    if (alreadySelected) {
                         continue;
                     }
                     specialItemList.add(new SpecialItemChest(quantity, specialItem.getItem()));
@@ -210,7 +226,6 @@ public class InventoryMessageHandler extends BaseMessageHandler {
                     }
 
                     if (specialItemChest.getItem().isUsable()) {
-                        txState.setUserAction(UserAction.USE_SPECIAL_ITEM);
                         confirmSpecialItemUse(session, specialItemChest);
                         return;
                     }
@@ -223,8 +238,13 @@ public class InventoryMessageHandler extends BaseMessageHandler {
                 return;
             }
             try {
+                User user = us(session);
                 switch (userAction) {
                     case INSERT_GEM_INTO_EQUIPMENT -> {
+                        if (!hasValidEquipments(user, equipList) || !hasValidSpecialItems(user, specialItemList)) {
+                            messageSender.sendServerMessage(user, GameString.COMBINE_ERROR);
+                            return;
+                        }
                         EquipmentChest equip = equipList.getFirst();
                         SpecialItemChest specialItem = specialItemList.getFirst();
                         if (equip.getEmptySlot() >= specialItem.getQuantity()) {
@@ -233,62 +253,80 @@ public class InventoryMessageHandler extends BaseMessageHandler {
                                 equip.decrementEmptySlot();
                                 equip.addPoints(specialItem.getItem().getAbility());
                             }
-                            us(session).updateInventory(equip, null, null, specialItemList);
-                            messageSender.sendServerMessage(us(session), GameString.GEM_COMBINE_SUCCESS);
+                            user.updateInventory(equip, null, null, specialItemList);
+                            messageSender.sendServerMessage(user, GameString.GEM_COMBINE_SUCCESS);
                         } else {
-                            messageSender.sendServerMessage(us(session), GameString.GEM_COMBINE_NO_SLOT);
+                            messageSender.sendServerMessage(user, GameString.GEM_COMBINE_NO_SLOT);
                         }
                     }
 
                     case UPGRADE_GEM -> {
+                        if (!hasValidSpecialItems(user, specialItemList)) {
+                            messageSender.sendServerMessage(user, GameString.COMBINE_ERROR);
+                            return;
+                        }
                         SpecialItemChest specialItemChest = specialItemList.getFirst();
                         int successRate = (90 - (specialItemChest.getItem().getId() % 10) * 10);
                         int randomNumber = nextGemUpgradeRoll();
                         if (randomNumber < successRate) {
                             SpecialItem upgradedItem = SpecialItemManager.getSpecialItemById((byte) (specialItemChest.getItem().getId() + 1));
                             if (upgradedItem == null) {
-                                messageSender.sendServerMessage(us(session), GameString.COMBINE_ERROR);
+                                messageSender.sendServerMessage(user, GameString.COMBINE_ERROR);
                                 break;
                             }
                             SpecialItemChest newItem = new SpecialItemChest();
                             newItem.setQuantity((short) 1);
                             newItem.setItem(upgradedItem);
 
-                            us(session).updateInventory(null, null, List.of(newItem), List.of(specialItemChest));
+                            user.updateInventory(null, null, List.of(newItem), List.of(specialItemChest));
                             updateGemUpgradeMission(session, upgradedItem, newItem.getQuantity());
-                            messageSender.sendServerMessage(us(session), GameString.createGemUpgradeSuccessMessage(newItem.getQuantity(), upgradedItem.getName()));
+                            messageSender.sendServerMessage(user, GameString.createGemUpgradeSuccessMessage(newItem.getQuantity(), upgradedItem.getName()));
                         } else {
                             specialItemChest.setQuantity((short) 1);
-                            us(session).updateInventory(null, null, null, List.of(specialItemChest));
-                            messageSender.sendServerMessage(us(session), GameString.COMBINE_FAILURE);
+                            user.updateInventory(null, null, null, List.of(specialItemChest));
+                            messageSender.sendServerMessage(user, GameString.COMBINE_FAILURE);
                         }
                     }
 
                     case SELL_GEM -> {
-                        if (us(session).isChestLocked()) {
-                            messageSender.sendServerMessage(us(session), GameString.CHEST_LOCKED_NO_SELL);
+                        if (user.isChestLocked()) {
+                            messageSender.sendServerMessage(user, GameString.CHEST_LOCKED_NO_SELL);
                             return;
                         }
-                        us(session).updateInventory(null, null, null, specialItemList);
-                        us(session).updateXu(txState.getTotalTransactionAmount());
-                        messageSender.sendServerMessage(us(session), GameString.PURCHASE_SUCCESS);
+                        if (!hasValidSpecialItems(user, specialItemList)) {
+                            messageSender.sendServerMessage(user, GameString.COMBINE_ERROR);
+                            return;
+                        }
+                        user.updateInventory(null, null, null, specialItemList);
+                        user.updateXu(txState.getTotalTransactionAmount());
+                        messageSender.sendServerMessage(user, GameString.PURCHASE_SUCCESS);
                     }
 
-                    case USE_SPECIAL_ITEM -> handleUseSpecialItem(session, specialItemList.getFirst());
+                    case USE_SPECIAL_ITEM -> {
+                        if (!hasValidSpecialItems(user, specialItemList)) {
+                            messageSender.sendServerMessage(user, GameString.COMBINE_ERROR);
+                            return;
+                        }
+                        handleUseSpecialItem(session, specialItemList.getFirst());
+                    }
 
                     case COMBINE_SPECIAL_ITEM -> {
                         FabricateItem fabricateItem = txState.getFabricateItem();
+                        if (fabricateItem == null || !hasValidSpecialItems(user, specialItemList)) {
+                            messageSender.sendServerMessage(user, GameString.COMBINE_ERROR);
+                            return;
+                        }
                         if (fabricateItem.getRewardXu() > 0) {
-                            us(session).updateXu(fabricateItem.getRewardXu());
+                            user.updateXu(fabricateItem.getRewardXu());
                         }
                         if (fabricateItem.getRewardLuong() > 0) {
-                            us(session).updateLuong(fabricateItem.getRewardLuong());
+                            user.updateLuong(fabricateItem.getRewardLuong());
                         }
                         if (fabricateItem.getRewardCup() > 0) {
-                            us(session).updateCup(fabricateItem.getRewardCup());
+                            user.updateCup(fabricateItem.getRewardCup());
                         }
                         if (fabricateItem.getRewardExp() > 0) {
-                            us(session).updateXp(fabricateItem.getRewardExp());
+                            user.updateXp(fabricateItem.getRewardExp());
                         }
 
                         List<SpecialItemChest> addItems = fabricateItem.getRewardItem()
@@ -296,16 +334,20 @@ public class InventoryMessageHandler extends BaseMessageHandler {
                                 .map(SpecialItemChest::new)
                                 .toList();
 
-                        us(session).updateInventory(null, null, addItems, specialItemList);
+                        user.updateInventory(null, null, addItems, specialItemList);
 
                         if (!fabricateItem.getCompletionMessage().isEmpty()) {
-                            messageSender.sendServerMessage(us(session), fabricateItem.getCompletionMessage());
+                            messageSender.sendServerMessage(user, fabricateItem.getCompletionMessage());
                         }
                     }
                 }
             } finally {
                 //Đặt lại dữ liệu kể cả khi return sớm
                 txState.setUserAction(null);
+                txState.setFabricateItem(null);
+                txState.setTotalTransactionAmount(0);
+                equipList.clear();
+                specialItemList.clear();
             }
         }
     }
@@ -322,19 +364,56 @@ public class InventoryMessageHandler extends BaseMessageHandler {
         }
     }
 
+    private boolean hasValidEquipments(User user, List<EquipmentChest> equipList) {
+        if (equipList.isEmpty()) {
+            return false;
+        }
+        for (EquipmentChest equip : equipList) {
+            if (equip == null || user.getEquipmentByKey(equip.getKey()) != equip) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean hasValidSpecialItems(User user, List<SpecialItemChest> specialItemList) {
+        if (specialItemList.isEmpty()) {
+            return false;
+        }
+        for (SpecialItemChest selected : specialItemList) {
+            if (selected == null || selected.getItem() == null || selected.getQuantity() <= 0) {
+                return false;
+            }
+            SpecialItemChest inChest = user.getSpecialItemById(selected.getItem().getId());
+            if (inChest == null || inChest.getQuantity() < selected.getQuantity()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private void handleUseSpecialItem(Session session, SpecialItemChest specialItemChest) {
         switch (specialItemChest.getItem().getId()) {
             case 54 -> {
+                if (specialItemChest.getQuantity() != 1) {
+                    messageSender.sendServerMessage(us(session), GameString.COMBINE_ERROR);
+                    return;
+                }
                 us(session).addDaysToXpX2Time(1);
                 us(session).updateInventory(null, null, null, List.of(specialItemChest));
                 messageSender.sendServerMessage(us(session), GameString.ITEM_X2_XP_USAGE_SUCCESS);
             }
 
             case 86 -> {
-                if (!serverConfig.isTet()) {
+                if (!serverConfig.isTet() ||
+                        (specialItemChest.getQuantity() != 50 && specialItemChest.getQuantity() != 100 && specialItemChest.getQuantity() != 150)) {
                     us(session).updateXp(1000 * specialItemChest.getQuantity());
                     us(session).updateInventory(null, null, null, List.of(specialItemChest));
                     messageSender.sendServerMessage(us(session), "Dùng bánh trưng thành công");
+                    return;
+                }
+                if (us(session).getEquipmentChest().size() + 5 > GameConstants.MAX_EQUIPMENT_SLOTS) {
+                    messageSender.sendServerMessage(us(session), GameString.CHEST_NO_SPACE);
                     return;
                 }
                 if (specialItemChest.getQuantity() == 50) {
@@ -419,10 +498,15 @@ public class InventoryMessageHandler extends BaseMessageHandler {
             }
 
             case 87 -> {
-                if (!serverConfig.isTet()) {
+                if (!serverConfig.isTet() ||
+                        (specialItemChest.getQuantity() != 50 && specialItemChest.getQuantity() != 100 && specialItemChest.getQuantity() != 150)) {
                     us(session).updateXp(500 * specialItemChest.getQuantity());
                     us(session).updateInventory(null, null, null, List.of(specialItemChest));
                     messageSender.sendServerMessage(us(session), "Dùng bánh tét thành công");
+                    return;
+                }
+                if (us(session).getEquipmentChest().size() + 5 > GameConstants.MAX_EQUIPMENT_SLOTS) {
+                    messageSender.sendServerMessage(us(session), GameString.CHEST_NO_SPACE);
                     return;
                 }
                 if (specialItemChest.getQuantity() == 50) {
@@ -575,17 +659,29 @@ public class InventoryMessageHandler extends BaseMessageHandler {
     }
 
     private void confirmSpecialItemUse(Session session, SpecialItemChest specialItemChest) throws IOException {
+        InventoryTransactionState txState = session.getInventoryTransactionState();
         switch (specialItemChest.getItem().getId()) {
             case 54 -> {
                 if (specialItemChest.getQuantity() == 1) {
+                    txState.setUserAction(UserAction.USE_SPECIAL_ITEM);
                     sendMessageConfirm(session, GameString.ITEM_X2_XP_USAGE_REQUEST);
+                } else {
+                    messageSender.sendServerMessage(us(session), GameString.COMBINE_ERROR);
                 }
             }
 
             case 86 -> {
                 if (!serverConfig.isTet()) {
+                    txState.setUserAction(UserAction.USE_SPECIAL_ITEM);
                     sendMessageConfirm(session, "Bạn có muốn dùng bánh trưng không?");
                     return;
+                }
+
+                if (specialItemChest.getQuantity() == 50 || specialItemChest.getQuantity() == 100 || specialItemChest.getQuantity() == 150) {
+                    if (us(session).getEquipmentChest().size() + 5 > GameConstants.MAX_EQUIPMENT_SLOTS) {
+                        messageSender.sendServerMessage(us(session), GameString.CHEST_NO_SPACE);
+                        return;
+                    }
                 }
 
                 if (specialItemChest.getQuantity() == 50) {
@@ -593,28 +689,40 @@ public class InventoryMessageHandler extends BaseMessageHandler {
                         messageSender.sendServerMessage(us(session), "Đã hết số lượng trang bị vàng cấp 1");
                         return;
                     }
+                    txState.setUserAction(UserAction.USE_SPECIAL_ITEM);
                     sendMessageConfirm(session, "Bạn có muốn đổi 50 bánh trưng hoàn thiện để lấy một bộ trang bị vàng cấp 1 không?");
                 } else if (specialItemChest.getQuantity() == 100) {
                     if (exchangeLimitManager.isGoldLimitReached(1)) {
                         messageSender.sendServerMessage(us(session), "Đã hết số lượng trang bị vàng cấp 2");
                         return;
                     }
+                    txState.setUserAction(UserAction.USE_SPECIAL_ITEM);
                     sendMessageConfirm(session, "Bạn có muốn đổi 100 bánh trưng hoàn thiện để lấy một bộ trang bị vàng cấp 2 không?");
                 } else if (specialItemChest.getQuantity() == 150) {
                     if (exchangeLimitManager.isGoldLimitReached(2)) {
                         messageSender.sendServerMessage(us(session), "Đã hết số lượng trang bị vàng cấp 3");
                         return;
                     }
+                    txState.setUserAction(UserAction.USE_SPECIAL_ITEM);
                     sendMessageConfirm(session, "Bạn có muốn đổi 150 bánh trưng hoàn thiện để lấy một bộ trang bị vàng cấp 3 không?");
                 } else {
+                    txState.setUserAction(UserAction.USE_SPECIAL_ITEM);
                     sendMessageConfirm(session, "Bạn có muốn dùng bánh trưng không?");
                 }
             }
 
             case 87 -> {
                 if (!serverConfig.isTet()) {
+                    txState.setUserAction(UserAction.USE_SPECIAL_ITEM);
                     sendMessageConfirm(session, "Bạn có muốn dùng bánh tét không?");
                     return;
+                }
+
+                if (specialItemChest.getQuantity() == 50 || specialItemChest.getQuantity() == 100 || specialItemChest.getQuantity() == 150) {
+                    if (us(session).getEquipmentChest().size() + 5 > GameConstants.MAX_EQUIPMENT_SLOTS) {
+                        messageSender.sendServerMessage(us(session), GameString.CHEST_NO_SPACE);
+                        return;
+                    }
                 }
 
                 if (specialItemChest.getQuantity() == 50) {
@@ -622,26 +730,32 @@ public class InventoryMessageHandler extends BaseMessageHandler {
                         messageSender.sendServerMessage(us(session), "Đã hết số lượng trang bị bạc cấp 1");
                         return;
                     }
+                    txState.setUserAction(UserAction.USE_SPECIAL_ITEM);
                     sendMessageConfirm(session, "Bạn có muốn đổi 50 bánh tét hoàn thiện để lấy một bộ trang bị bạc cấp 1 không?");
                 } else if (specialItemChest.getQuantity() == 100) {
                     if (exchangeLimitManager.isSilverLimitReached(1)) {
                         messageSender.sendServerMessage(us(session), "Đã hết số lượng trang bị bạc cấp 2");
                         return;
                     }
+                    txState.setUserAction(UserAction.USE_SPECIAL_ITEM);
                     sendMessageConfirm(session, "Bạn có muốn đổi 100 bánh tét hoàn thiện để lấy một bộ trang bị bạc cấp 2 không?");
                 } else if (specialItemChest.getQuantity() == 150) {
                     if (exchangeLimitManager.isSilverLimitReached(2)) {
                         messageSender.sendServerMessage(us(session), "Đã hết số lượng trang bị bạc cấp 3");
                         return;
                     }
+                    txState.setUserAction(UserAction.USE_SPECIAL_ITEM);
                     sendMessageConfirm(session, "Bạn có muốn đổi 150 bánh tét hoàn thiện để lấy một bộ trang bị bạc cấp 3 không?");
                 } else {
+                    txState.setUserAction(UserAction.USE_SPECIAL_ITEM);
                     sendMessageConfirm(session, "Bạn có muốn dùng bánh tét không?");
                 }
             }
 
-            case 93 ->
-                    sendMessageConfirm(session, GameString.createBlackFridayGiftBoxConfirmation(specialItemChest.getQuantity()));
+            case 93 -> {
+                txState.setUserAction(UserAction.USE_SPECIAL_ITEM);
+                sendMessageConfirm(session, GameString.createBlackFridayGiftBoxConfirmation(specialItemChest.getQuantity()));
+            }
 
             default -> messageSender.sendServerMessage(us(session), GameString.COMBINE_ERROR);
         }
@@ -678,6 +792,9 @@ public class InventoryMessageHandler extends BaseMessageHandler {
             us(session).getCharacterEquips()[us(session).getActiveCharacterId()][i] = equip;
             us(session).getEquipData()[us(session).getActiveCharacterId()][i] = equip.getKey();
             changeSuccessful = true;
+        }
+        if (changeSuccessful) {
+            us(session).markDirty();
         }
         ms = new Message(Cmd.CHANGE_EQUIP);
         DataOutputStream ds = ms.writer();
@@ -717,11 +834,12 @@ public class InventoryMessageHandler extends BaseMessageHandler {
                         continue;
                     }
                     int remainingDays = equip.getRemainingDays();
-                    if (remainingDays > 0) {
+                    int expirationDays = equip.getEquipment().getExpirationDays();
+                    if (remainingDays > 0 && expirationDays > 0) {
                         if (equip.getEquipment().getPriceXu() > 0) {
-                            totalAmount += Math.round((float) (equip.getEquipment().getPriceXu() * remainingDays) / (equip.getEquipment().getExpirationDays() * 2));
+                            totalAmount += Math.round((float) (equip.getEquipment().getPriceXu() * remainingDays) / (expirationDays * 2));
                         } else if (equip.getEquipment().getPriceLuong() > 0) {
-                            totalAmount += Math.round((float) (equip.getEquipment().getPriceLuong() * 1000 * remainingDays) / (equip.getEquipment().getExpirationDays() * 2));
+                            totalAmount += Math.round((float) (equip.getEquipment().getPriceLuong() * 1000 * remainingDays) / (expirationDays * 2));
                         }
                     }
                     equipList.add(equip);
@@ -758,24 +876,24 @@ public class InventoryMessageHandler extends BaseMessageHandler {
             }
             case 2 -> {//Xác nhận bán trang bị
                 try {
+                    User user = us(session);
                     UserAction userAction = txState.getUserAction();
                     int totalTransactionAmount = txState.getTotalTransactionAmount();
                     if (userAction == UserAction.REMOVE_GEM_FROM_EQUIPMENT) {//Xác nhận tháo ngọc
-                        if (equipList.isEmpty()) {
+                        if (!hasValidEquipments(user, equipList)) {
                             return;
                         }
-                        if (us(session).getXu() < totalTransactionAmount) {
-                            messageSender.sendServerMessage(us(session), GameString.INSUFFICIENT_FUNDS);
+                        EquipmentChest selectedEquipment = equipList.getFirst();
+                        if (selectedEquipment.getEmptySlot() >= 3) {
+                            return;
+                        }
+                        if (user.getXu() < totalTransactionAmount) {
+                            messageSender.sendServerMessage(user, GameString.INSUFFICIENT_FUNDS);
                             return;
                         }
 
                         //Trừ phí tháo ngọc
-                        us(session).updateXu(-totalTransactionAmount);
-
-                        EquipmentChest selectedEquipment = equipList.getFirst();
-                        if (selectedEquipment == null) {
-                            return;
-                        }
+                        user.updateXu(-totalTransactionAmount);
 
                         //Lấy lại ngọc đã ghép
                         List<SpecialItemChest> recoveredGems = new ArrayList<>();
@@ -796,35 +914,40 @@ public class InventoryMessageHandler extends BaseMessageHandler {
                         selectedEquipment.setEmptySlot((byte) 3);
 
                         //Cập nhật rương
-                        us(session).updateInventory(selectedEquipment, null, recoveredGems, null);
+                        user.updateInventory(selectedEquipment, null, recoveredGems, null);
 
                         //Gửi thông báo thành công
-                        messageSender.sendServerMessage(us(session), GameString.GEM_REMOVAL_SUCCESS);
+                        messageSender.sendServerMessage(user, GameString.GEM_REMOVAL_SUCCESS);
                     } else if (userAction == UserAction.SELL_EQUIPMENT) {//Xác nhận bán trang bị
                         //Kiểm tra có khóa rương không
-                        if (us(session).isChestLocked()) {
-                            messageSender.sendServerMessage(us(session), GameString.CHEST_LOCKED_NO_SELL);
+                        if (user.isChestLocked()) {
+                            messageSender.sendServerMessage(user, GameString.CHEST_LOCKED_NO_SELL);
+                            return;
+                        }
+                        if (!hasValidEquipments(user, equipList)) {
                             return;
                         }
 
                         for (EquipmentChest equipment : equipList) {
                             if (equipment.isInUse()) {
-                                messageSender.sendServerMessage(us(session), GameString.EQUIP_SELL_ERROR_IN_USE);
+                                messageSender.sendServerMessage(user, GameString.EQUIP_SELL_ERROR_IN_USE);
                                 return;
                             }
                             if (equipment.getEmptySlot() < 3) {
-                                messageSender.sendServerMessage(us(session), GameString.EQUIP_SELL_ERROR_REMOVE_GEMS);
+                                messageSender.sendServerMessage(user, GameString.EQUIP_SELL_ERROR_REMOVE_GEMS);
                                 return;
                             }
                         }
                         for (EquipmentChest validEquipment : equipList) {
-                            us(session).updateInventory(null, validEquipment, null, null);
+                            user.updateInventory(null, validEquipment, null, null);
                         }
-                        us(session).updateXu(totalTransactionAmount);
-                        messageSender.sendServerMessage(us(session), GameString.PURCHASE_SUCCESS);
+                        user.updateXu(totalTransactionAmount);
+                        messageSender.sendServerMessage(user, GameString.PURCHASE_SUCCESS);
                     }
                 } finally {
                     txState.setUserAction(null);
+                    txState.setTotalTransactionAmount(0);
+                    equipList.clear();
                 }
             }
         }
@@ -835,22 +958,29 @@ public class InventoryMessageHandler extends BaseMessageHandler {
             messageSender.sendServerMessage(us(session), GameString.CHEST_NO_SPACE);
             return;
         }
+        if (unit != 0 && unit != 1) {
+            return;
+        }
         Equipment equipment = EquipmentManager.getEquipmentBySaleIndex(saleIndex);
-        if (equipment == null || (unit == 0 ? equipment.getPriceXu() : equipment.getPriceLuong()) < 0) {
+        if (equipment == null) {
+            return;
+        }
+        int price = unit == 0 ? equipment.getPriceXu() : equipment.getPriceLuong();
+        if (price <= 0) {
             return;
         }
         if (unit == 0) {
-            if (us(session).getXu() < equipment.getPriceXu()) {
+            if (us(session).getXu() < price) {
                 messageSender.sendServerMessage(us(session), GameString.INSUFFICIENT_FUNDS);
                 return;
             }
-            us(session).updateXu(-equipment.getPriceXu());
+            us(session).updateXu(-price);
         } else {
-            if (us(session).getLuong() < equipment.getPriceLuong()) {
+            if (us(session).getLuong() < price) {
                 messageSender.sendServerMessage(us(session), GameString.INSUFFICIENT_FUNDS);
                 return;
             }
-            us(session).updateLuong(-equipment.getPriceLuong());
+            us(session).updateLuong(-price);
         }
         EquipmentChest newEquip = new EquipmentChest();
         newEquip.setEquipment(equipment);

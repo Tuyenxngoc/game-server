@@ -10,6 +10,7 @@ import com.teamobi.mobiarmy2.entity.Equipment;
 import com.teamobi.mobiarmy2.entity.SpecialItem;
 import com.teamobi.mobiarmy2.entity.SpecialItemChest;
 import com.teamobi.mobiarmy2.network.Message;
+import com.teamobi.mobiarmy2.network.MessageSender;
 import com.teamobi.mobiarmy2.network.Session;
 import com.teamobi.mobiarmy2.server.*;
 import com.teamobi.mobiarmy2.service.UserPersistenceService;
@@ -33,6 +34,16 @@ public class ShopMessageHandler extends BaseMessageHandler {
                               HikariCPManager hikariCPManager,
                               UserPersistenceService userPersistenceService) {
         super();
+        this.userCharacterDAO = userCharacterDAO;
+        this.hikariCPManager = hikariCPManager;
+        this.userPersistenceService = userPersistenceService;
+    }
+
+    ShopMessageHandler(MessageSender messageSender,
+                       UserCharacterDAO userCharacterDAO,
+                       HikariCPManager hikariCPManager,
+                       UserPersistenceService userPersistenceService) {
+        super(messageSender);
         this.userCharacterDAO = userCharacterDAO;
         this.hikariCPManager = hikariCPManager;
         this.userPersistenceService = userPersistenceService;
@@ -207,18 +218,25 @@ public class ShopMessageHandler extends BaseMessageHandler {
 
     private void purchaseSpecialItem(Session session, byte unit, byte itemId, byte quantity) {
         // Kiểm tra số lượng mua hợp lệ
-        if (quantity < 1) {
+        if (quantity < 1 || (unit != 0 && unit != 1)) {
+            return;
+        }
+        if (itemId == 50 && quantity != 1) {
             return;
         }
 
         // Kiểm tra số lượng đang có trong rương
-        if (us(session).getInventorySpecialItemCount(itemId) + quantity > GameConstants.MAX_SPECIAL_ITEM_SLOTS) {
+        if (itemId != 50 && us(session).getInventorySpecialItemCount(itemId) + quantity > GameConstants.MAX_SPECIAL_ITEM_SLOTS) {
             messageSender.sendServerMessage(us(session), GameString.CHEST_MAXIMUM_REACHED);
             return;
         }
 
         SpecialItem item = SpecialItemManager.getSpecialItemById(itemId);
-        if (item == null || !item.isOnSale() || (unit == 0 ? item.getPriceXu() : item.getPriceLuong()) < 0) {
+        if (item == null || !item.isOnSale()) {
+            return;
+        }
+        int unitPrice = unit == 0 ? item.getPriceXu() : item.getPriceLuong();
+        if (unitPrice <= 0) {
             return;
         }
 
@@ -234,20 +252,19 @@ public class ShopMessageHandler extends BaseMessageHandler {
             }
         }
 
+        long totalPrice = (long) quantity * unitPrice;
         if (unit == 0) {//Mua bằng xu
-            int totalPrice = quantity * item.getPriceXu();
             if (us(session).getXu() < totalPrice) {
                 messageSender.sendServerMessage(us(session), GameString.INSUFFICIENT_FUNDS);
                 return;
             }
-            us(session).updateXu(-totalPrice);
+            us(session).updateXu((int) -totalPrice);
         } else {//Mua bằng lượng
-            int totalPrice = quantity * item.getPriceLuong();
             if (us(session).getLuong() < totalPrice) {
                 messageSender.sendServerMessage(us(session), GameString.INSUFFICIENT_FUNDS);
                 return;
             }
-            us(session).updateLuong(-totalPrice);
+            us(session).updateLuong((int) -totalPrice);
         }
 
         //Xử lý khi mua item đặc biệt

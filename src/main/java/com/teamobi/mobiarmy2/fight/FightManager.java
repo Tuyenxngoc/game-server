@@ -2,6 +2,7 @@ package com.teamobi.mobiarmy2.fight;
 
 import com.teamobi.mobiarmy2.constant.Cmd;
 import com.teamobi.mobiarmy2.constant.DailyMissionType;
+import com.teamobi.mobiarmy2.constant.GameConstants;
 import com.teamobi.mobiarmy2.constant.GameString;
 import com.teamobi.mobiarmy2.constant.MatchResult;
 import com.teamobi.mobiarmy2.constant.UserState;
@@ -2083,6 +2084,10 @@ public class FightManager implements IFightManager {
             }
             case 2 -> {
                 if (reward.getEquip() == null || reward.getEquip().getEquipment() == null) {
+                    return false;
+                }
+                if (user.getEquipmentChest().size() >= GameConstants.MAX_EQUIPMENT_SLOTS) {
+                    messageSender.sendServerMessage(user, GameString.CHEST_NO_SPACE);
                     return false;
                 }
                 user.addEquipment(reward.getEquip());

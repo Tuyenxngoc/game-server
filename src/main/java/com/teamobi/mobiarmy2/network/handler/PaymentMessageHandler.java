@@ -2,6 +2,7 @@ package com.teamobi.mobiarmy2.network.handler;
 
 import com.teamobi.mobiarmy2.app.ApplicationContext;
 import com.teamobi.mobiarmy2.constant.Cmd;
+import com.teamobi.mobiarmy2.constant.GameConstants;
 import com.teamobi.mobiarmy2.constant.GameString;
 import com.teamobi.mobiarmy2.dao.GiftCodeDAO;
 import com.teamobi.mobiarmy2.dao.UserGiftCodeDAO;
@@ -80,62 +81,77 @@ public class PaymentMessageHandler extends BaseMessageHandler {
             return;
         }
 
-        List<String> rewardNotices = new ArrayList<>();
-        boolean success = hikariCPManager.transaction(connection -> {
+        int validEquipCount = 0;
+        if (giftCode.getEquips() != null) {
+            for (EquipmentChestJson json : giftCode.getEquips()) {
+                if (EquipmentManager.getEquipment(json.getEquipmentId()) != null) {
+                    validEquipCount++;
+                }
+            }
+        }
+        if (us(session).getEquipmentChest().size() + validEquipCount > GameConstants.MAX_EQUIPMENT_SLOTS) {
+            messageSender.sendServerMessage(us(session), GameString.CHEST_NO_SPACE);
+            return;
+        }
+
+        boolean claimed = hikariCPManager.transaction(connection -> {
             if (!giftCodeDAO.decrementUsageLimit(connection, giftCode.getGiftCodeId())) {
                 throw new SQLException("Gift code usage limit exhausted for id=" + giftCode.getGiftCodeId());
             }
             userGiftCodeDAO.create(connection, giftCode.getGiftCodeId(), us(session).getUserId());
-
-            if (giftCode.getXu() > 0) {
-                us(session).updateXu(giftCode.getXu());
-                rewardNotices.add(GameString.createGiftCodeRewardMessage(code, Utils.getStringNumber(giftCode.getXu()) + " xu"));
-            }
-            if (giftCode.getLuong() > 0) {
-                us(session).updateLuong(giftCode.getLuong());
-                rewardNotices.add(GameString.createGiftCodeRewardMessage(code, Utils.getStringNumber(giftCode.getLuong()) + " lượng"));
-            }
-            if (giftCode.getExp() > 0) {
-                us(session).updateXp(giftCode.getExp());
-                rewardNotices.add(GameString.createGiftCodeRewardMessage(code, Utils.getStringNumber(giftCode.getExp()) + " exp"));
-            }
-            if (giftCode.getItems() != null) {
-                List<SpecialItemChest> additionalItems = new ArrayList<>();
-                for (SpecialItemChestJson item : giftCode.getItems()) {
-                    SpecialItemChest newItem = new SpecialItemChest();
-                    newItem.setItem(SpecialItemManager.getSpecialItemById(item.getId()));
-                    if (newItem.getItem() == null) {
-                        continue;
-                    }
-                    newItem.setQuantity(item.getQuantity());
-                    additionalItems.add(newItem);
-                    rewardNotices.add(GameString.createGiftCodeRewardMessageWithQuantity(code, newItem.getQuantity(), newItem.getItem().getName()));
-                }
-                us(session).updateInventory(null, null, additionalItems, null);
-            }
-            if (giftCode.getEquips() != null) {
-                for (EquipmentChestJson json : giftCode.getEquips()) {
-                    EquipmentChest addEquip = new EquipmentChest();
-                    addEquip.setEquipment(EquipmentManager.getEquipment(json.getEquipmentId()));
-                    if (addEquip.getEquipment() == null) {
-                        continue;
-                    }
-                    addEquip.setAddPoints(json.getAddPoints());
-                    addEquip.setAddPercents(json.getAddPercents());
-                    us(session).addEquipment(addEquip);
-                    rewardNotices.add(GameString.createGiftCodeRewardMessage(code, addEquip.getEquipment().getName()));
-                }
-            }
-
-            userPersistenceService.saveUser(connection, us(session));
         });
 
-        if (!success) {
+        if (!claimed) {
             messageSender.sendServerMessage(us(session), GameString.GIFT_CODE_LIMIT_REACHED);
             return;
         }
 
-        us(session).markSaved(us(session).getMutationVersion());
+        List<String> rewardNotices = new ArrayList<>();
+        if (giftCode.getXu() > 0) {
+            us(session).updateXu(giftCode.getXu());
+            rewardNotices.add(GameString.createGiftCodeRewardMessage(code, Utils.getStringNumber(giftCode.getXu()) + " xu"));
+        }
+        if (giftCode.getLuong() > 0) {
+            us(session).updateLuong(giftCode.getLuong());
+            rewardNotices.add(GameString.createGiftCodeRewardMessage(code, Utils.getStringNumber(giftCode.getLuong()) + " lượng"));
+        }
+        if (giftCode.getExp() > 0) {
+            us(session).updateXp(giftCode.getExp());
+            rewardNotices.add(GameString.createGiftCodeRewardMessage(code, Utils.getStringNumber(giftCode.getExp()) + " exp"));
+        }
+        if (giftCode.getItems() != null) {
+            List<SpecialItemChest> additionalItems = new ArrayList<>();
+            for (SpecialItemChestJson item : giftCode.getItems()) {
+                SpecialItemChest newItem = new SpecialItemChest();
+                newItem.setItem(SpecialItemManager.getSpecialItemById(item.getId()));
+                if (newItem.getItem() == null) {
+                    continue;
+                }
+                newItem.setQuantity(item.getQuantity());
+                additionalItems.add(newItem);
+                rewardNotices.add(GameString.createGiftCodeRewardMessageWithQuantity(code, newItem.getQuantity(), newItem.getItem().getName()));
+            }
+            us(session).updateInventory(null, null, additionalItems, null);
+        }
+        if (giftCode.getEquips() != null) {
+            for (EquipmentChestJson json : giftCode.getEquips()) {
+                EquipmentChest addEquip = new EquipmentChest();
+                addEquip.setEquipment(EquipmentManager.getEquipment(json.getEquipmentId()));
+                if (addEquip.getEquipment() == null) {
+                    continue;
+                }
+                if (json.getAddPoints() != null) {
+                    addEquip.setAddPoints(json.getAddPoints().clone());
+                }
+                if (json.getAddPercents() != null) {
+                    addEquip.setAddPercents(json.getAddPercents().clone());
+                }
+                us(session).addEquipment(addEquip);
+                rewardNotices.add(GameString.createGiftCodeRewardMessage(code, addEquip.getEquipment().getName()));
+            }
+        }
+
+        userPersistenceService.saveUser(us(session));
         for (String notice : rewardNotices) {
             messageSender.sendAdminMessage(us(session), notice);
         }
