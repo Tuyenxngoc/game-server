@@ -29,10 +29,10 @@ class NewPvpMapsTest {
     @Test
     void mattroiPvpMapsAndAllBricksAndIconsLoadCleanly() {
         String[][] maps = {
-                {"51", "Trung thu", "52_trungthu.map"},
-                {"52", "Đêm trăng", "53_demtrang.map"},
-                {"53", "Rừng ma", "54_rungma.map"},
-                {"54", "Đền cổ sa mạc", "58_dencosamac.map"}
+                {"51", "Trung thu", "51_TrungThu.map"},
+                {"52", "Đêm trăng", "52_DemTrang.map"},
+                {"53", "Rừng ma", "53_RungMa.map"},
+                {"54", "Đền cổ sa mạc", "54_DenCoSaMac.map"}
         };
 
         for (String[] entry : maps) {
