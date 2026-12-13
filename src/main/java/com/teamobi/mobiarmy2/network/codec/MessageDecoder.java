@@ -5,37 +5,59 @@ import com.teamobi.mobiarmy2.network.SessionHandler;
 import io.netty.buffer.ByteBuf;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.handler.codec.ByteToMessageDecoder;
+import lombok.Getter;
+import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.List;
 
 @Slf4j
 public class MessageDecoder extends ByteToMessageDecoder {
-    private final SessionHandler sessionHandler;
-    private byte curR;
+    private final byte[] encryptionKey;
+    private int curR;
+    @Getter
+    @Setter
+    private volatile boolean encrypted;
 
     public MessageDecoder(SessionHandler sessionHandler) {
-        this.sessionHandler = sessionHandler;
+        this(sessionHandler.getEncryptionKey());
+    }
+
+    public MessageDecoder(byte[] encryptionKey) {
+        this.encryptionKey = encryptionKey;
     }
 
     private byte readKey(byte b) {
-        byte[] sessionKey = sessionHandler.getEncryptionKey();
-        byte result = (byte) ((sessionKey[curR++] & 0xFF) ^ (b & 0xFF));
-        if (curR >= sessionKey.length) {
+        byte result = (byte) ((encryptionKey[curR++] & 0xFF) ^ (b & 0xFF));
+        if (curR >= encryptionKey.length) {
             curR = 0;
         }
         return result;
     }
 
     @Override
-    protected void decode(ChannelHandlerContext ctx, ByteBuf in, List<Object> out) throws Exception {
+    protected void decode(ChannelHandlerContext ctx, ByteBuf in, List<Object> out) {
         // Header tối thiểu = 3 bytes (cmd + size)
         if (in.readableBytes() < 3) {
             return;
         }
 
         in.markReaderIndex();
-        byte startCurR = curR;
+
+        if (!encrypted) {
+            byte cmd = in.readByte();
+            int size = in.readUnsignedShort();
+            if (in.readableBytes() < size) {
+                in.resetReaderIndex();
+                return;
+            }
+            byte[] data = new byte[size];
+            in.readBytes(data);
+            out.add(new Message(cmd, data));
+            return;
+        }
+
+        int startCurR = curR;
 
         // Đọc CMD
         byte cmd = readKey(in.readByte());
@@ -62,5 +84,4 @@ public class MessageDecoder extends ByteToMessageDecoder {
         // Thêm vào pipeline
         out.add(new Message(cmd, data));
     }
-
 }

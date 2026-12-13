@@ -2,9 +2,13 @@ package com.teamobi.mobiarmy2.network;
 
 import com.teamobi.mobiarmy2.constant.Cmd;
 import com.teamobi.mobiarmy2.server.ServerManager;
+import io.netty.channel.Channel;
+import io.netty.channel.ChannelFuture;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.SimpleChannelInboundHandler;
+import io.netty.handler.timeout.IdleState;
 import io.netty.handler.timeout.IdleStateEvent;
+import io.netty.util.concurrent.ScheduledFuture;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
@@ -13,23 +17,19 @@ import java.io.DataOutputStream;
 import java.io.IOException;
 import java.security.SecureRandom;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BiFunction;
 
 @Slf4j
 public class SessionHandler extends SimpleChannelInboundHandler<Message> {
-    private static final Set<Byte> KEEP_ALIVE_CMDS = Set.of(
-            Cmd.PING,
-            Cmd.READY,
-            Cmd.ROOM_LIST,
-            Cmd.BOARD_LIST,
-            Cmd.MOVE_ARMY,
-            Cmd.FIRE_ARMY,
-            Cmd.USE_ITEM,
-            Cmd.SKIP,
-            Cmd.CHAT_TO,
-            Cmd.CHAT_TO_BOARD
+    static final int DEFAULT_MAX_PACKETS_PER_SECOND = 60;
+    static final long DEFAULT_LOGIN_TIMEOUT_SECONDS = 30L;
+    private static final Set<Byte> PRE_KEY_METADATA_CMDS = Set.of(
+            Cmd.SET_PROVIDER,
+            Cmd.VERSION_CODE,
+            Cmd.GET_STRING
     );
-    private static final int TIMEOUT_DURATION = 180_000;
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final AtomicLong SESSION_ID_GENERATOR = new AtomicLong(1);
 
@@ -42,10 +42,26 @@ public class SessionHandler extends SimpleChannelInboundHandler<Message> {
 
     private Session session;
     private final ServerManager serverManager;
-    private long lastKeepAliveTime = System.currentTimeMillis();
+    private final BiFunction<Long, Channel, Session> sessionFactory;
+    private final int maxPacketsPerSecond;
+    private final long loginTimeoutSeconds;
+
+    private ScheduledFuture<?> loginTimeoutFuture;
+    private long rateWindowStartNanos = System.nanoTime();
+    private int packetsInCurrentWindow = 0;
 
     public SessionHandler(ServerManager serverManager) {
+        this(serverManager, Session::new, DEFAULT_MAX_PACKETS_PER_SECOND, DEFAULT_LOGIN_TIMEOUT_SECONDS);
+    }
+
+    SessionHandler(ServerManager serverManager,
+                   BiFunction<Long, Channel, Session> sessionFactory,
+                   int maxPacketsPerSecond,
+                   long loginTimeoutSeconds) {
         this.serverManager = serverManager;
+        this.sessionFactory = sessionFactory;
+        this.maxPacketsPerSecond = maxPacketsPerSecond;
+        this.loginTimeoutSeconds = loginTimeoutSeconds;
         this.encryptionKey = generateSessionKey();
     }
 
@@ -61,37 +77,102 @@ public class SessionHandler extends SimpleChannelInboundHandler<Message> {
         }
     }
 
+    private boolean isRateLimited() {
+        long now = System.nanoTime();
+        if (now - rateWindowStartNanos >= 1_000_000_000L) {
+            rateWindowStartNanos = now;
+            packetsInCurrentWindow = 1;
+            return false;
+        }
+        return ++packetsInCurrentWindow > maxPacketsPerSecond;
+    }
+
+    private void cancelLoginTimeout() {
+        if (loginTimeoutFuture != null) {
+            loginTimeoutFuture.cancel(false);
+            loginTimeoutFuture = null;
+        }
+    }
+
     @Override
     public void channelActive(ChannelHandlerContext ctx) {
-        long sessionId = SESSION_ID_GENERATOR.getAndIncrement();
-        this.session = new Session(sessionId, ctx.channel());
+        if (serverManager != null && !serverManager.canAcceptMoreClients()) {
+            log.warn("Max clients reached. Rejecting incoming connection from {}", ctx.channel().remoteAddress());
+            ctx.close();
+            return;
+        }
 
-        serverManager.addSession(session);
+        long sessionId = SESSION_ID_GENERATOR.getAndIncrement();
+        Session createdSession = sessionFactory.apply(sessionId, ctx.channel());
+        if (serverManager != null && !serverManager.addSession(createdSession)) {
+            return;
+        }
+
+        this.session = createdSession;
+        this.session.start();
+
+        if (loginTimeoutSeconds > 0) {
+            loginTimeoutFuture = ctx.executor().schedule(() -> {
+                if (session != null && !session.isUserLoggedIn() && ctx.channel().isActive()) {
+                    log.warn("Session {} timed out waiting for login after {}s", session.getSessionId(), loginTimeoutSeconds);
+                    ctx.close();
+                }
+            }, loginTimeoutSeconds, TimeUnit.SECONDS);
+        }
 
         log.info("New client connected: {}", sessionId);
     }
 
     @Override
     protected void channelRead0(ChannelHandlerContext ctx, Message msg) {
+        if (session == null) {
+            return;
+        }
+
+        if (isRateLimited()) {
+            log.warn("Session {} exceeded packet rate limit ({}/s), closing connection",
+                    session.getSessionId(), maxPacketsPerSecond);
+            ctx.close();
+            return;
+        }
+
         byte cmd = msg.getCommand();
 
         if (log.isDebugEnabled()) {
             log.debug("Client {} sends ms {}", session.getSessionId(), Cmd.getCmdNameByValue(cmd));
         }
 
-        if (KEEP_ALIVE_CMDS.contains(cmd)) {
-            lastKeepAliveTime = System.currentTimeMillis();
+        if (cmd == Cmd.GET_KEY) {
+            if (!keySent) {
+                handleGetKey(ctx);
+            } else {
+                log.warn("Session {} sent duplicate GET_KEY, ignoring", session.getSessionId());
+            }
+            return;
         }
 
-        if (cmd == Cmd.GET_KEY && !keySent) {
-            handleGetKey(ctx);
-            return;
+        if (!keySent) {
+            if (cmd == Cmd.LOGIN || cmd == Cmd.REGISTER_2) {
+                log.warn("Session {} attempted unencrypted auth command {}, closing connection",
+                        session.getSessionId(), cmd);
+                ctx.close();
+                return;
+            }
+            if (!PRE_KEY_METADATA_CMDS.contains(cmd)) {
+                log.debug("Session {} sent command {} before key exchange, dropping", session.getSessionId(), cmd);
+                return;
+            }
+        }
+
+        if (loginTimeoutFuture != null && session.isUserLoggedIn()) {
+            cancelLoginTimeout();
         }
 
         session.enqueueMessage(msg);
     }
 
     private void handleGetKey(ChannelHandlerContext ctx) {
+        keySent = true;
         try {
             Message ms = new Message(Cmd.GET_KEY);
             DataOutputStream ds = ms.writer();
@@ -102,15 +183,15 @@ public class SessionHandler extends SimpleChannelInboundHandler<Message> {
             }
             ds.flush();
 
-            ctx.writeAndFlush(ms).addListener(future -> {
-                if (future.isSuccess()) {
-                    triggerKeyExchangeComplete();
-                    keySent = true;
-                } else {
+            // Encoder chạy đồng bộ trên EventLoop trong writeAndFlush (với encrypted = false),
+            // sau đó bật encrypted = true ngay lập tức cho các gói tiếp theo.
+            ChannelFuture future = ctx.writeAndFlush(ms);
+            triggerKeyExchangeComplete();
+            future.addListener(f -> {
+                if (!f.isSuccess()) {
                     ctx.close();
                 }
             });
-
         } catch (IOException e) {
             ctx.close();
         }
@@ -118,12 +199,10 @@ public class SessionHandler extends SimpleChannelInboundHandler<Message> {
 
     @Override
     public void userEventTriggered(ChannelHandlerContext ctx, Object evt) throws Exception {
-        if (evt instanceof IdleStateEvent) {
-            long now = System.currentTimeMillis();
-            long idleMillis = now - lastKeepAliveTime;
-
-            if (idleMillis > TIMEOUT_DURATION) {
-                log.info("Session {} timed out due to inactivity", session.getSessionId());
+        if (evt instanceof IdleStateEvent idleEvent) {
+            if (idleEvent.state() == IdleState.READER_IDLE) {
+                long sessionId = session != null ? session.getSessionId() : -1;
+                log.info("Session {} timed out due to inactivity", sessionId);
                 ctx.close();
             }
         } else {
@@ -133,18 +212,22 @@ public class SessionHandler extends SimpleChannelInboundHandler<Message> {
 
     @Override
     public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) {
-        log.error("Session {} error: {}", session.getSessionId(), cause.getMessage());
+        long sessionId = session != null ? session.getSessionId() : -1;
+        log.error("Session {} error: {}", sessionId, cause.getMessage());
         ctx.close();
     }
 
     @Override
     public void channelInactive(ChannelHandlerContext ctx) {
+        cancelLoginTimeout();
         if (session == null) {
             return;
         }
         log.info("Client {} disconnected", session.getSessionId());
 
         session.cleanup();
-        serverManager.removeSession(session.getSessionId());
+        if (serverManager != null) {
+            serverManager.removeSession(session.getSessionId());
+        }
     }
 }

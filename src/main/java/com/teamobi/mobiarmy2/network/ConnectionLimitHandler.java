@@ -6,10 +6,13 @@ import io.netty.channel.ChannelInboundHandlerAdapter;
 import lombok.extern.slf4j.Slf4j;
 
 import java.net.InetSocketAddress;
+import java.net.SocketAddress;
 
 @Slf4j
 public class ConnectionLimitHandler extends ChannelInboundHandlerAdapter {
     private final ConnectionBlockerService connectionBlockerService;
+    private String clientIp;
+    private boolean counted;
 
     public ConnectionLimitHandler(ConnectionBlockerService connectionBlockerService) {
         this.connectionBlockerService = connectionBlockerService;
@@ -17,12 +20,15 @@ public class ConnectionLimitHandler extends ChannelInboundHandlerAdapter {
 
     @Override
     public void channelActive(ChannelHandlerContext ctx) throws Exception {
-        String ip = ((InetSocketAddress) ctx.channel().remoteAddress()).getAddress().getHostAddress();
-
-        if (!connectionBlockerService.tryIncrementConnection(ip)) {
-            log.warn("Connection from IP {} rejected: too many connections", ip);
-            ctx.close();
-            return;
+        SocketAddress remoteAddress = ctx.channel().remoteAddress();
+        if (remoteAddress instanceof InetSocketAddress inet) {
+            clientIp = inet.getAddress().getHostAddress();
+            if (!connectionBlockerService.tryIncrementConnection(clientIp)) {
+                log.warn("Connection from IP {} rejected: too many connections", clientIp);
+                ctx.close();
+                return;
+            }
+            counted = true;
         }
 
         super.channelActive(ctx);
@@ -30,10 +36,11 @@ public class ConnectionLimitHandler extends ChannelInboundHandlerAdapter {
 
     @Override
     public void channelInactive(ChannelHandlerContext ctx) throws Exception {
-        String ip = ((InetSocketAddress) ctx.channel().remoteAddress()).getAddress().getHostAddress();
-        connectionBlockerService.decrementConnection(ip);
+        if (counted && clientIp != null) {
+            counted = false;
+            connectionBlockerService.decrementConnection(clientIp);
+        }
 
         super.channelInactive(ctx);
     }
-
 }

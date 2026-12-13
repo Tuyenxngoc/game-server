@@ -19,15 +19,18 @@ import lombok.Getter;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 
+import java.net.InetSocketAddress;
+import java.net.SocketAddress;
 import java.util.Set;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 @Slf4j
 public class Session {
+    public static final int DEFAULT_QUEUE_CAPACITY = 256;
     private static final ExecutorService VIRTUAL_EXECUTOR = Executors.newVirtualThreadPerTaskExecutor();
     private static final Message POISON_PILL = new PoisonMessage();
     private static final Set<Byte> WHITE_LIST_CMDS = Set.of(
-            Cmd.GET_KEY,
             Cmd.LOGIN,
             Cmd.REGISTER_2,
             Cmd.SET_PROVIDER,
@@ -59,16 +62,18 @@ public class Session {
 
     @Getter
     @Setter
-    private User user;
+    private volatile User user;
 
     private final MessageRouter messageRouter;
-    private final BlockingQueue<Message> messageQueue = new LinkedBlockingQueue<>();
+    private final BlockingQueue<Message> messageQueue;
+    private final AtomicBoolean started = new AtomicBoolean(false);
     private volatile boolean running = true;
 
     public Session(long sessionId, Channel channel) {
         this.sessionId = sessionId;
         this.channel = channel;
-        this.ipAddress = channel.remoteAddress().toString();
+        this.ipAddress = extractIpAddress(channel);
+        this.messageQueue = new ArrayBlockingQueue<>(DEFAULT_QUEUE_CAPACITY);
 
         ApplicationContext ctx = ApplicationContext.getInstance();
         AuthMessageHandler authMessageHandler = new AuthMessageHandler(
@@ -82,8 +87,31 @@ public class Session {
                 ctx.getBean(HikariCPManager.class),
                 ctx.getBean(UserPersistenceService.class));
         this.messageRouter = new MessageRouter(authMessageHandler);
+    }
 
-        VIRTUAL_EXECUTOR.submit(this::processLoop);
+    Session(long sessionId, Channel channel, MessageRouter messageRouter, int queueCapacity) {
+        this.sessionId = sessionId;
+        this.channel = channel;
+        this.ipAddress = extractIpAddress(channel);
+        this.messageRouter = messageRouter;
+        this.messageQueue = new ArrayBlockingQueue<>(queueCapacity);
+    }
+
+    private static String extractIpAddress(Channel channel) {
+        if (channel == null) {
+            return "unknown";
+        }
+        SocketAddress remoteAddress = channel.remoteAddress();
+        if (remoteAddress instanceof InetSocketAddress inet) {
+            return inet.getAddress().getHostAddress();
+        }
+        return remoteAddress != null ? remoteAddress.toString() : "unknown";
+    }
+
+    public void start() {
+        if (running && started.compareAndSet(false, true)) {
+            VIRTUAL_EXECUTOR.submit(this::processLoop);
+        }
     }
 
     void sendMessage(Message msg) {
@@ -114,20 +142,23 @@ public class Session {
             Thread.currentThread().interrupt();
         } finally {
             // Cleanup on exit
-            if (isUserLoggedIn()) {
+            if (isUserLoggedIn() && messageRouter != null && messageRouter.getAuthMessageHandler() != null) {
                 messageRouter.getAuthMessageHandler().handleUserLogoutCleanup();
             }
         }
     }
 
-    public void enqueueMessage(Message msg) {
+    public boolean enqueueMessage(Message msg) {
         if (!running || !isActive() || !isAuthorized(msg)) {
-            return;
+            return false;
         }
 
         if (!messageQueue.offer(msg)) {
-            log.warn("Failed to enqueue message for session {}, queue might be full", sessionId);
+            log.warn("Message queue full for session {}, closing connection", sessionId);
+            closeChannel();
+            return false;
         }
+        return true;
     }
 
     public boolean isActive() {
@@ -141,8 +172,9 @@ public class Session {
         return isUserLoggedIn();
     }
 
-    private boolean isUserLoggedIn() {
-        return user != null && user.isLogged();
+    public boolean isUserLoggedIn() {
+        User currentUser = this.user;
+        return currentUser != null && currentUser.isLogged();
     }
 
     public void closeChannel() {
@@ -157,8 +189,15 @@ public class Session {
         }
         running = false;
 
+        if (!started.get()) {
+            messageQueue.clear();
+            return;
+        }
+
         messageQueue.clear();
-        messageQueue.offer(POISON_PILL);
+        while (!messageQueue.offer(POISON_PILL)) {
+            messageQueue.poll();
+        }
     }
 
     public void registerHandlers() {

@@ -173,13 +173,18 @@ public class ServerManager {
         log.info("Server stopped successfully.");
     }
 
-    public void addSession(Session session) {
-        if (sessions.size() >= serverConfig.getMaxClients()) {
+    public boolean canAcceptMoreClients() {
+        return serverConfig == null || sessions.size() < serverConfig.getMaxClients();
+    }
+
+    public boolean addSession(Session session) {
+        if (!canAcceptMoreClients()) {
             log.warn("Max clients reached. Rejecting session: {}", session.getSessionId());
             session.closeChannel();
-            return;
+            return false;
         }
         sessions.put(session.getSessionId(), session);
+        return true;
     }
 
     /**
