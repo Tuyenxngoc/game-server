@@ -82,12 +82,13 @@ public class EquipmentDAO {
                     equipment.setCharacterId(resultSet.getByte("character_id"));
                     equipment.setEquipType(resultSet.getByte("equip_type"));
                     equipment.setEquipIndex(resultSet.getShort("equip_index"));
+                    equipment.setShopOrder(resultSet.getInt("shop_order"));
                     equipment.setName(resultSet.getString("name"));
                     equipment.setPriceXu(resultSet.getInt("price_xu"));
                     equipment.setPriceLuong(resultSet.getInt("price_luong"));
                     equipment.setExpirationDays(resultSet.getByte("expiration_days"));
                     equipment.setLevelRequirement(resultSet.getByte("level_requirement"));
-                    equipment.setFrameCount(resultSet.getShort("frame_count"));
+                    equipment.setIconIndex(resultSet.getShort("icon_index"));
                     equipment.setBulletId(resultSet.getByte("bullet_id"));
                     equipment.setOnSale(resultSet.getBoolean("on_sale"));
                     equipment.setDisguise(resultSet.getBoolean("is_disguise"));
@@ -111,6 +112,7 @@ public class EquipmentDAO {
 
                     EquipmentManager.addEquipment(equipment);
                 }
+                EquipmentManager.sortShopEquipments();
             }
         } catch (SQLException e) {
             e.printStackTrace();

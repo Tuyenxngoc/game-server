@@ -15,12 +15,13 @@ public class Equipment {
     private byte characterId;
     private byte equipType;
     private short equipIndex;
+    private int shopOrder;
     private String name;
     private int priceXu;
     private int priceLuong;
     private byte expirationDays;
     private byte bulletId;
-    private short frameCount;
+    private short iconIndex;
     private byte levelRequirement;
     private short[] bigImageCutX;
     private short[] bigImageCutY;

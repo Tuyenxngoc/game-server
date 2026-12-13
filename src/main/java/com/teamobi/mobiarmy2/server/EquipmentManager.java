@@ -7,6 +7,7 @@ import com.teamobi.mobiarmy2.util.RandomUtil;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -34,6 +35,24 @@ public class EquipmentManager {
 
         // Thêm vào danh sách
         EQUIPMENTS.put(equipment.getEquipmentId(), equipment);
+    }
+
+    /**
+     * Sắp xếp lại danh sách trang bị đang bán theo (equipType, shopOrder, equipIndex, characterId)
+     * và đồng bộ lại saleIndex, tách biệt thứ tự hiển thị shop khỏi equipIndex/equipId.
+     */
+    public static void sortShopEquipments() {
+        SALE_INDEX_TO_ID.sort(Comparator
+                .comparingInt((Short id) -> EQUIPMENTS.get(id).getEquipType())
+                .thenComparingInt(id -> EQUIPMENTS.get(id).getShopOrder())
+                .thenComparingInt(id -> EQUIPMENTS.get(id).getEquipIndex())
+                .thenComparingInt(id -> EQUIPMENTS.get(id).getCharacterId()));
+        for (int i = 0; i < SALE_INDEX_TO_ID.size(); i++) {
+            Equipment equip = EQUIPMENTS.get(SALE_INDEX_TO_ID.get(i));
+            if (equip != null) {
+                equip.setSaleIndex(i);
+            }
+        }
     }
 
     public static Equipment getEquipment(short equipmentId) {

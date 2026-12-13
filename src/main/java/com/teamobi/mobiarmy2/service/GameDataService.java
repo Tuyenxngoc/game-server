@@ -128,7 +128,7 @@ public class GameDataService {
                         if (equipType == 0) {
                             ds.writeByte(equipment.getBulletId());
                         }
-                        ds.writeShort(equipment.getFrameCount());
+                        ds.writeShort(equipment.getIconIndex());
                         ds.writeByte(equipment.getLevelRequirement());
 
                         for (int j = 0; j < 6; j++) {
