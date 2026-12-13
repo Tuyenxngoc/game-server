@@ -27,7 +27,6 @@ public class UserDTO {
     private short equipmentPurchased;
     private LocalDateTime xpX2Time;
     private LocalDateTime dailyRewardTime;
-    private int topEarningsXu;
     private byte[] items;
     private int[] mission;
     private byte[] missionLevel;

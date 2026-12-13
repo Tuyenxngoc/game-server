@@ -43,6 +43,7 @@ public class BeanRegistry {
         context.registerBean(UserCharacterDAO.class, new UserCharacterDAO(context.getBean(HikariCPManager.class)));
         context.registerBean(UserDAO.class, new UserDAO(context.getBean(HikariCPManager.class)));
         context.registerBean(UserGiftCodeDAO.class, new UserGiftCodeDAO(context.getBean(HikariCPManager.class)));
+        context.registerBean(UserMailDAO.class, new UserMailDAO(context.getBean(HikariCPManager.class)));
 
         context.registerBean(GameDataService.class, new GameDataService(
                 context.getBean(MapDAO.class),
@@ -59,7 +60,9 @@ public class BeanRegistry {
                 context.getBean(ExperienceLevelDAO.class),
                 context.getBean(FabricateItemDAO.class)
         ));
-        context.registerBean(LeaderboardService.class, new LeaderboardService(context.getBean(RankingDAO.class)));
+        context.registerBean(LeaderboardService.class, new LeaderboardService(
+                context.getBean(RankingDAO.class),
+                context.getBean(UserMailDAO.class)));
         context.registerBean(UserPersistenceService.class, new UserPersistenceService(
                 context.getBean(HikariCPManager.class),
                 context.getBean(UserDAO.class),
@@ -95,6 +98,7 @@ public class BeanRegistry {
                 context.getBean(UserDAO.class),
                 context.getBean(AccountDAO.class),
                 context.getBean(UserCharacterDAO.class),
+                context.getBean(UserMailDAO.class),
                 context.getBean(ServerConfig.class),
                 context.getBean(ServerManager.class),
                 context.getBean(HikariCPManager.class),

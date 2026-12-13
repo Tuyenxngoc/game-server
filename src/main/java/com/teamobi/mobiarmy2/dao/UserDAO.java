@@ -114,6 +114,16 @@ public class UserDAO {
         throw new SQLException("Insert succeeded but no generated key returned");
     }
 
+    public void updateActiveUserCharacterId(Connection connection, int userId, long activeUserCharacterId) throws SQLException {
+        // language=SQL
+        String sql = "UPDATE `users` SET `active_user_character_id` = ? WHERE `user_id` = ?";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setLong(1, activeUserCharacterId);
+            statement.setInt(2, userId);
+            statement.executeUpdate();
+        }
+    }
+
     public void update(User user) {
         try (Connection connection = hikariCPManager.getConnection()) {
             update(connection, user);
@@ -141,7 +151,6 @@ public class UserDAO {
                 "`missions` = ?, " +
                 "`mission_levels` = ?, " +
                 "`daily_missions` = ?, " +
-                "`top_earnings_xu` = ?, " +
                 "`active_user_character_id` = ?, " +
                 "`materials_purchased` = ?, " +
                 "`equipment_purchased` = ?, " +
@@ -161,14 +170,13 @@ public class UserDAO {
             statement.setString(9, gson.toJson(user.getMission()));
             statement.setString(10, gson.toJson(user.getMissionLevel()));
             statement.setString(11, serializeDailyMissionState(user.getDailyMissionState()));
-            statement.setInt(12, user.getTopEarningsXu());
-            statement.setLong(13, user.getUserCharacterIds()[user.getActiveCharacterId()]);
-            statement.setByte(14, user.getMaterialsPurchased());
-            statement.setShort(15, user.getEquipmentPurchased());
-            statement.setObject(16, user.getXpX2Time());
-            statement.setObject(17, LocalDateTime.now());
-            statement.setInt(18, user.getEventPoint());
-            statement.setInt(19, user.getUserId());
+            statement.setLong(12, user.getUserCharacterIds()[user.getActiveCharacterId()]);
+            statement.setByte(13, user.getMaterialsPurchased());
+            statement.setShort(14, user.getEquipmentPurchased());
+            statement.setObject(15, user.getXpX2Time());
+            statement.setObject(16, LocalDateTime.now());
+            statement.setInt(17, user.getEventPoint());
+            statement.setInt(18, user.getUserId());
             statement.executeUpdate();
         }
     }
@@ -188,7 +196,7 @@ public class UserDAO {
                 "u.materials_purchased, u.equipment_purchased, " +
                 "u.fight_items, u.equipment_chest, u.special_item_chest, " +
                 "u.friends, u.missions, u.mission_levels, u.daily_missions, " +
-                "u.x2_xp_time, u.daily_reward_time, u.top_earnings_xu, " +
+                "u.x2_xp_time, u.daily_reward_time, " +
                 "u.is_chest_locked, u.is_invitation_locked, " +
                 "uc.character_id, uc.user_character_id, uc.level, " +
                 "uc.xp, uc.points, uc.additional_points, uc.data, " +
@@ -281,7 +289,6 @@ public class UserDAO {
 
                     userDTO.setXpX2Time(Utils.getLocalDateTimeFromTimestamp(resultSet, "x2_xp_time"));
                     userDTO.setDailyRewardTime(Utils.getLocalDateTimeFromTimestamp(resultSet, "daily_reward_time"));
-                    userDTO.setTopEarningsXu(resultSet.getInt("top_earnings_xu"));
 
                     return userDTO;
                 }
@@ -306,10 +313,13 @@ public class UserDAO {
 
     public List<FriendDTO> getFriendsList(int userId, Set<Integer> friendIds) {
         List<FriendDTO> friendsList = new ArrayList<>();
+        if (friendIds == null || friendIds.isEmpty()) {
+            return friendsList;
+        }
 
         StringBuilder queryBuilder = new StringBuilder(
                 "SELECT " +
-                        "a.username, a.is_locked, a.is_enabled, " +
+                        "a.username, " +
                         "u.user_id, u.xu, u.is_online, u.equipment_chest, " +
                         "uc.character_id, uc.level, uc.xp, uc.data, " +
                         "cm.clan_id " +
@@ -317,7 +327,7 @@ public class UserDAO {
                         "INNER JOIN accounts a ON u.account_id = a.account_id " +
                         "INNER JOIN user_characters uc ON u.active_user_character_id = uc.user_character_id " +
                         "LEFT JOIN clan_members cm ON u.user_id = cm.user_id " +
-                        "WHERE a.is_locked = 0 AND a.is_enabled = 1 AND " +
+                        "WHERE a.status = 'ACTIVE' AND " +
                         "u.user_id IN ("
         );
         for (int i = 0; i < friendIds.size(); i++) {
@@ -367,7 +377,7 @@ public class UserDAO {
 
     public Optional<Integer> findUserIdByUsername(String username) {
         try (Connection connection = hikariCPManager.getConnection();
-             PreparedStatement statement = connection.prepareStatement("SELECT u.user_id FROM accounts a LEFT JOIN users u ON a.account_id = u.account_id WHERE a.username = ?")) {
+             PreparedStatement statement = connection.prepareStatement("SELECT u.user_id FROM accounts a INNER JOIN users u ON a.account_id = u.account_id WHERE a.username = ?")) {
             statement.setString(1, username);
             try (ResultSet resultSet = statement.executeQuery()) {
                 if (resultSet.next()) {

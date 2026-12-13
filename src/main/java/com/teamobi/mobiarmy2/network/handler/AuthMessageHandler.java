@@ -9,9 +9,11 @@ import com.teamobi.mobiarmy2.constant.UserState;
 import com.teamobi.mobiarmy2.dao.AccountDAO;
 import com.teamobi.mobiarmy2.dao.UserCharacterDAO;
 import com.teamobi.mobiarmy2.dao.UserDAO;
+import com.teamobi.mobiarmy2.dao.UserMailDAO;
 import com.teamobi.mobiarmy2.dto.AccountDTO;
 import com.teamobi.mobiarmy2.dto.UserCharacterDTO;
 import com.teamobi.mobiarmy2.dto.UserDTO;
+import com.teamobi.mobiarmy2.dto.UserMailDTO;
 import com.teamobi.mobiarmy2.entity.Character;
 import com.teamobi.mobiarmy2.entity.EquipmentChest;
 import com.teamobi.mobiarmy2.entity.FightItem;
@@ -41,6 +43,7 @@ public class AuthMessageHandler extends BaseMessageHandler {
     private final UserDAO userDAO;
     private final AccountDAO accountDAO;
     private final UserCharacterDAO userCharacterDAO;
+    private final UserMailDAO userMailDAO;
 
     private final ServerConfig serverConfig;
     private final ServerManager serverManager;
@@ -55,11 +58,25 @@ public class AuthMessageHandler extends BaseMessageHandler {
                               ServerManager serverManager,
                               HikariCPManager hikariCPManager,
                               UserPersistenceService userPersistenceService) {
+        this(loginRateLimiterService, userDAO, accountDAO, userCharacterDAO, null,
+                serverConfig, serverManager, hikariCPManager, userPersistenceService);
+    }
+
+    public AuthMessageHandler(LoginRateLimiterService loginRateLimiterService,
+                              UserDAO userDAO,
+                              AccountDAO accountDAO,
+                              UserCharacterDAO userCharacterDAO,
+                              UserMailDAO userMailDAO,
+                              ServerConfig serverConfig,
+                              ServerManager serverManager,
+                              HikariCPManager hikariCPManager,
+                              UserPersistenceService userPersistenceService) {
         super();
         this.loginRateLimiterService = loginRateLimiterService;
         this.userDAO = userDAO;
         this.accountDAO = accountDAO;
         this.userCharacterDAO = userCharacterDAO;
+        this.userMailDAO = userMailDAO;
         this.serverConfig = serverConfig;
         this.serverManager = serverManager;
         this.hikariCPManager = hikariCPManager;
@@ -181,18 +198,18 @@ public class AuthMessageHandler extends BaseMessageHandler {
             // Tạo mới người dùng và nhân vật mặc định
             boolean success = hikariCPManager.transaction(connection -> {
                 int userId = userDAO.create(connection, us(session).getAccountId(), 1000, 0);
-                userCharacterDAO.create(connection, userId, CharacterManager.CHARACTERS.get(0).getId());
+                long activeUserCharacterId = userCharacterDAO.create(connection, userId, CharacterManager.CHARACTERS.get(0).getId());
                 userCharacterDAO.create(connection, userId, CharacterManager.CHARACTERS.get(1).getId());
                 userCharacterDAO.create(connection, userId, CharacterManager.CHARACTERS.get(2).getId());
+                userDAO.updateActiveUserCharacterId(connection, userId, activeUserCharacterId);
             });
 
-            if (!success) {
-                sendMessageLoginFail(session, GameString.LOGIN_FAILED);
-                return;
-            }
-
+            // Thử đọc lại kể cả khi transaction fail (trường hợp 2 kết nối cùng tạo lần đầu đụng UNIQUE account_id)
             userDTO = userDAO.findByAccountId(us(session).getAccountId());
             if (userDTO == null) {
+                if (!success) {
+                    log.error("Failed to initialize new user for accountId={}", us(session).getAccountId());
+                }
                 sendMessageLoginFail(session, GameString.LOGIN_FAILED);
                 return;
             }
@@ -243,13 +260,6 @@ public class AuthMessageHandler extends BaseMessageHandler {
             us(session).updateFightItems(indexItem, quantity);
             messageSender.sendAdminMessage(us(session), GameString.createDailyRewardMessage(quantity, FightItemManager.FIGHT_ITEMS.get(indexItem).getName()));
 
-            //Cập nhật quà top
-            if (us(session).getTopEarningsXu() > 0) {
-                us(session).updateXu(us(session).getTopEarningsXu());
-                messageSender.sendAdminMessage(us(session), GameString.createDailyTopRewardMessage(us(session).getTopEarningsXu()));
-                us(session).setTopEarningsXu(0);
-            }
-
             //Tặng quà tết
             if (serverConfig.isTet()) {
                 int luckyXu = RandomUtil.getNonLinearRandom(1000, 50999);
@@ -273,6 +283,9 @@ public class AuthMessageHandler extends BaseMessageHandler {
             userDAO.setDailyRewardTime(us(session).getUserId(), LocalDateTime.now());
         }
 
+        // Nhận thưởng Top / thư quà chưa nhận (tách khỏi điều kiện quà hằng ngày)
+        claimPendingRewards(us(session));
+
         // Khởi tạo / làm mới nhiệm vụ hằng ngày nếu chưa có hoặc đã sang ngày mới
         us(session).ensureDailyMissionsCurrent();
 
@@ -284,6 +297,73 @@ public class AuthMessageHandler extends BaseMessageHandler {
         sendRoomCaption(session);
         sendUndestroyableTiles(session);
         messageSender.sendServerInfo(us(session), serverConfig.getMessageLogin(), false);
+    }
+
+    void claimPendingRewards(User user) {
+        if (user == null || userMailDAO == null) {
+            return;
+        }
+        List<UserMailDTO> unclaimedMails = userMailDAO.findUnclaimedByUserId(user.getUserId());
+        for (UserMailDTO mail : unclaimedMails) {
+            int amount = UserMailDAO.parseRewardAmount(mail.getRewardValue());
+            if (amount <= 0) {
+                continue;
+            }
+            String rewardType = mail.getRewardType();
+            boolean isXu = UserMailDAO.REWARD_TYPE_XU.equalsIgnoreCase(rewardType);
+            boolean isLuong = UserMailDAO.REWARD_TYPE_LUONG.equalsIgnoreCase(rewardType);
+            if (!isXu && !isLuong) {
+                continue;
+            }
+
+            if (claimMailAtomically(user, mail.getUserMailId(), isXu, amount)) {
+                String msg = (mail.getContent() != null && !mail.getContent().isBlank())
+                        ? mail.getContent()
+                        : (isXu ? GameString.createDailyTopRewardMessage(amount) : mail.getTitle());
+                if (messageSender != null && msg != null && !msg.isBlank()) {
+                    messageSender.sendAdminMessage(user, msg);
+                }
+            }
+        }
+    }
+
+    private boolean claimMailAtomically(User user, long mailId, boolean isXu, int amount) {
+        if (hikariCPManager != null && userPersistenceService != null) {
+            synchronized (user) {
+                int prevXu = user.getXu();
+                int prevLuong = user.getLuong();
+                if (isXu) {
+                    user.updateXu(amount);
+                } else {
+                    user.updateLuong(amount);
+                }
+                long versionBeforeSave = user.getMutationVersion();
+                boolean[] claimedFlag = {false};
+                boolean txOk = hikariCPManager.transaction(connection -> {
+                    if (!userMailDAO.markClaimed(connection, mailId)) {
+                        return;
+                    }
+                    userPersistenceService.saveUser(connection, user);
+                    claimedFlag[0] = true;
+                });
+                if (txOk && claimedFlag[0]) {
+                    user.markSaved(versionBeforeSave);
+                    return true;
+                }
+                user.setXu(prevXu);
+                user.setLuong(prevLuong);
+                return false;
+            }
+        }
+        if (!userMailDAO.markClaimed(mailId)) {
+            return false;
+        }
+        if (isXu) {
+            user.updateXu(amount);
+        } else {
+            user.updateLuong(amount);
+        }
+        return true;
     }
 
     private void updateUserFromDTO(Session session, UserDTO userDTO) {
@@ -303,7 +383,6 @@ public class AuthMessageHandler extends BaseMessageHandler {
         user.setEquipmentChest(userDTO.getEquipmentChest());
         user.setFightItems(userDTO.getItems());
         user.setXpX2Time(userDTO.getXpX2Time());
-        user.setTopEarningsXu(userDTO.getTopEarningsXu());
         user.setMaterialsPurchased(userDTO.getMaterialsPurchased());
         user.setEquipmentPurchased(userDTO.getEquipmentPurchased());
         user.setChestLocked(userDTO.isChestLocked());

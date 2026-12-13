@@ -48,7 +48,6 @@ public class User {
     private byte materialsPurchased;
     private short equipmentPurchased;
     private LocalDateTime xpX2Time;
-    private int topEarningsXu;
     private long[] userCharacterIds;
     private boolean[] ownedCharacters;
     private int[] levels;

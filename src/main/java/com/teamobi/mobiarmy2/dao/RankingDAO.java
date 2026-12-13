@@ -182,10 +182,4 @@ public class RankingDAO {
                 "LIMIT 100;";
         return getTopFromQuery(query, false);
     }
-
-    public void addBonusGift(int userId, int quantity) {
-        // language=SQL
-        String sql = "UPDATE users SET top_earnings_xu = ? WHERE user_id = ?";
-        hikariCPManager.update(sql, quantity, userId);
-    }
 }
