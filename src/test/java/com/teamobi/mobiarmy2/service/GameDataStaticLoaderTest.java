@@ -1,7 +1,9 @@
 package com.teamobi.mobiarmy2.service;
 
 import com.teamobi.mobiarmy2.server.CaptionManager;
+import com.teamobi.mobiarmy2.server.ClanItemManager;
 import com.teamobi.mobiarmy2.server.ClanXpManager;
+import com.teamobi.mobiarmy2.server.FightItemManager;
 import com.teamobi.mobiarmy2.server.PaymentManager;
 import com.teamobi.mobiarmy2.server.UserXpManager;
 import org.junit.jupiter.api.Test;
@@ -20,6 +22,14 @@ class GameDataStaticLoaderTest {
         assertEquals(33, CaptionManager.CAPTIONS.size());
         assertEquals("Trứng gà", CaptionManager.CAPTIONS.get(0).getCaption());
         assertEquals("...", CaptionManager.CAPTIONS.get(32).getCaption());
+
+        assertEquals(36, FightItemManager.FIGHT_ITEMS.size());
+        assertEquals("HP", FightItemManager.FIGHT_ITEMS.get(0).getName());
+        assertEquals("Ma cà rồng", FightItemManager.FIGHT_ITEMS.get(35).getName());
+
+        assertEquals(16, ClanItemManager.CLAN_ITEM_MAP.size());
+        assertEquals("x2 Kinh nghiệm toàn đội", ClanItemManager.getItemClanById((byte) 1).getName());
+        assertEquals("+15% Sức mạnh cho King Kong và Proton", ClanItemManager.getItemClanById((byte) 16).getName());
 
         assertEquals(255, UserXpManager.LEVEL_XP_REQUIRED_LIST.size());
         assertEquals(127, ClanXpManager.LEVEL_XP_REQUIRED_LIST.size());

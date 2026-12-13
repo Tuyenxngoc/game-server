@@ -26,10 +26,8 @@ public class BeanRegistry {
         context.registerBean(AccountDAO.class, new AccountDAO(context.getBean(HikariCPManager.class)));
         context.registerBean(CharacterDAO.class, new CharacterDAO(context.getBean(HikariCPManager.class)));
         context.registerBean(ClanDAO.class, new ClanDAO(context.getBean(HikariCPManager.class)));
-        context.registerBean(ClanShopDAO.class, new ClanShopDAO(context.getBean(HikariCPManager.class)));
         context.registerBean(EquipmentDAO.class, new EquipmentDAO(context.getBean(HikariCPManager.class)));
         context.registerBean(FabricateItemDAO.class, new FabricateItemDAO(context.getBean(HikariCPManager.class)));
-        context.registerBean(FightItemDAO.class, new FightItemDAO(context.getBean(HikariCPManager.class)));
         context.registerBean(FormulaDAO.class, new FormulaDAO(context.getBean(HikariCPManager.class)));
         context.registerBean(GiftCodeDAO.class, new GiftCodeDAO(context.getBean(HikariCPManager.class)));
         context.registerBean(MapDAO.class, new MapDAO(context.getBean(HikariCPManager.class)));
@@ -46,8 +44,6 @@ public class BeanRegistry {
                 context.getBean(MapDAO.class),
                 context.getBean(CharacterDAO.class),
                 context.getBean(EquipmentDAO.class),
-                context.getBean(FightItemDAO.class),
-                context.getBean(ClanShopDAO.class),
                 context.getBean(SpecialItemDAO.class),
                 context.getBean(FormulaDAO.class),
                 context.getBean(MissionDAO.class),

@@ -32,20 +32,16 @@ public class GameDataService {
     private final MapDAO mapDAO;
     private final CharacterDAO characterDAO;
     private final EquipmentDAO equipmentDAO;
-    private final FightItemDAO fightItemDAO;
-    private final ClanShopDAO clanShopDAO;
     private final SpecialItemDAO specialItemDAO;
     private final FormulaDAO formulaDAO;
     private final MissionDAO missionDAO;
     private final DailyMissionDAO dailyMissionDAO;
     private final FabricateItemDAO fabricateItemDAO;
 
-    public GameDataService(MapDAO mapDAO, CharacterDAO characterDAO, EquipmentDAO equipmentDAO, FightItemDAO fightItemDAO, ClanShopDAO clanShopDAO, SpecialItemDAO specialItemDAO, FormulaDAO formulaDAO, MissionDAO missionDAO, DailyMissionDAO dailyMissionDAO, FabricateItemDAO fabricateItemDAO) {
+    public GameDataService(MapDAO mapDAO, CharacterDAO characterDAO, EquipmentDAO equipmentDAO, SpecialItemDAO specialItemDAO, FormulaDAO formulaDAO, MissionDAO missionDAO, DailyMissionDAO dailyMissionDAO, FabricateItemDAO fabricateItemDAO) {
         this.mapDAO = mapDAO;
         this.characterDAO = characterDAO;
         this.equipmentDAO = equipmentDAO;
-        this.fightItemDAO = fightItemDAO;
-        this.clanShopDAO = clanShopDAO;
         this.specialItemDAO = specialItemDAO;
         this.formulaDAO = formulaDAO;
         this.missionDAO = missionDAO;
@@ -227,8 +223,6 @@ public class GameDataService {
         mapDAO.loadAll();
         characterDAO.loadAll();
         equipmentDAO.loadAll();
-        fightItemDAO.loadAll();
-        clanShopDAO.loadAll();
         specialItemDAO.loadAll();
         formulaDAO.loadAll();
         missionDAO.loadAll();
