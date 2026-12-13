@@ -42,8 +42,8 @@ public class FormulaDAO {
                     formula.setAddPointsMin(gson.fromJson(resultSet.getString("f.add_points_min"), byte[].class));
                     formula.setAddPercentsMax(gson.fromJson(resultSet.getString("f.add_percents_max"), byte[].class));
                     formula.setAddPercentsMin(gson.fromJson(resultSet.getString("f.add_percents_min"), byte[].class));
-                    formula.setRequiredEquip(EquipmentManager.getEquipment(formula.getCharacterId(), formula.getEquipType(), resultSet.getShort("fd.required_equip")));
-                    formula.setResultEquip(EquipmentManager.getEquipment(formula.getCharacterId(), formula.getEquipType(), resultSet.getShort("fd.result_equip")));
+                    formula.setRequiredEquip(EquipmentManager.getEquipment(resultSet.getShort("fd.required_equip_id")));
+                    formula.setResultEquip(EquipmentManager.getEquipment(resultSet.getShort("fd.result_equip_id")));
                     SpecialItemChestJson[] json = gson.fromJson(resultSet.getString("fd.required_items"), SpecialItemChestJson[].class);
                     for (SpecialItemChestJson itemChestJson : json) {
                         SpecialItem specialItem = SpecialItemManager.getSpecialItemById(itemChestJson.getId());

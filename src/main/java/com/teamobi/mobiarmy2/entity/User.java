@@ -682,15 +682,14 @@ public class User {
         markDirty();
     }
 
-    public boolean hasEquipment(short equipIndex, byte characterId, byte vipLevel) {
-        return getEquipment(equipIndex, characterId, vipLevel) != null;
+    public synchronized boolean hasEquipment(short equipmentId, byte vipLevel) {
+        return getEquipment(equipmentId, vipLevel) != null;
     }
 
-    public EquipmentChest getEquipment(short equipIndex, byte characterId, byte vipLevel) {
+    public synchronized EquipmentChest getEquipment(short equipmentId, byte vipLevel) {
         return equipmentChest.values().stream()
                 .filter(equip -> equip != null && equip.getEquipment() != null &&
-                        equip.getEquipment().getEquipIndex() == equipIndex &&
-                        equip.getEquipment().getCharacterId() == characterId &&
+                        equip.getEquipment().getEquipmentId() == equipmentId &&
                         equip.getVipLevel() == vipLevel &&
                         equip.getEmptySlot() == 3 &&
                         !equip.isInUse() &&

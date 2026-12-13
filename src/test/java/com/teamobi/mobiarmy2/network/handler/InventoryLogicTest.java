@@ -6,6 +6,7 @@ import com.teamobi.mobiarmy2.constant.GameConstants;
 import com.teamobi.mobiarmy2.constant.GameString;
 import com.teamobi.mobiarmy2.entity.Equipment;
 import com.teamobi.mobiarmy2.entity.EquipmentChest;
+import com.teamobi.mobiarmy2.entity.Formula;
 import com.teamobi.mobiarmy2.entity.SpecialItem;
 import com.teamobi.mobiarmy2.entity.SpecialItemChest;
 import com.teamobi.mobiarmy2.entity.User;
@@ -15,6 +16,7 @@ import com.teamobi.mobiarmy2.network.Session;
 import com.teamobi.mobiarmy2.server.EquipmentManager;
 import com.teamobi.mobiarmy2.server.ExchangeLimitManager;
 import com.teamobi.mobiarmy2.server.FabricateItemManager;
+import com.teamobi.mobiarmy2.server.FormulaManager;
 import com.teamobi.mobiarmy2.server.SpecialItemManager;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -40,6 +42,7 @@ class InventoryLogicTest {
     private Map<Byte, Map<Byte, List<Short>>> originalEquipsByCharAndType;
     private Map<Byte, SpecialItem> originalSpecialItems;
     private List<com.teamobi.mobiarmy2.entity.FabricateItem> originalFabricateItems;
+    private Map<Byte, Map<Byte, List<Formula>>> originalFormulas;
     private List<Message> sentMessages;
     private MessageSender recordingSender;
 
@@ -50,12 +53,14 @@ class InventoryLogicTest {
         originalEquipsByCharAndType = new HashMap<>(EquipmentManager.EQUIPMENTS_BY_CHARACTER_AND_TYPE);
         originalSpecialItems = new HashMap<>(SpecialItemManager.SPECIAL_ITEMS);
         originalFabricateItems = new ArrayList<>(FabricateItemManager.FABRICATE_ITEMS);
+        originalFormulas = new HashMap<>(FormulaManager.FORMULAS);
 
         EquipmentManager.EQUIPMENTS.clear();
         EquipmentManager.SALE_INDEX_TO_ID.clear();
         EquipmentManager.EQUIPMENTS_BY_CHARACTER_AND_TYPE.clear();
         SpecialItemManager.SPECIAL_ITEMS.clear();
         FabricateItemManager.FABRICATE_ITEMS.clear();
+        FormulaManager.FORMULAS.clear();
 
         sentMessages = new ArrayList<>();
         recordingSender = new MessageSender(null) {
@@ -83,6 +88,8 @@ class InventoryLogicTest {
         SpecialItemManager.SPECIAL_ITEMS.putAll(originalSpecialItems);
         FabricateItemManager.FABRICATE_ITEMS.clear();
         FabricateItemManager.FABRICATE_ITEMS.addAll(originalFabricateItems);
+        FormulaManager.FORMULAS.clear();
+        FormulaManager.FORMULAS.putAll(originalFormulas);
     }
 
     private User newUser(int userId) {
@@ -533,9 +540,13 @@ class InventoryLogicTest {
     }
 
     @Test
-    void userHasEquipmentChecksCharacterIdAndGetEquipsSkipsExpired() {
+    void userHasEquipmentChecksEquipmentIdAndGetEquipsSkipsExpired() {
         Equipment char1Equip = createTemplateEquipment((short) 20, (byte) 0, 1000, -1, false);
         char1Equip.setCharacterId((byte) 1);
+
+        Equipment differentEquipSameIndex = createTemplateEquipment((short) 22, (byte) 1, 500, -1, false);
+        differentEquipSameIndex.setCharacterId((byte) 1);
+        differentEquipSameIndex.setEquipIndex(char1Equip.getEquipIndex());
 
         User user = newUser(1);
         EquipmentChest chestItem = new EquipmentChest();
@@ -543,9 +554,9 @@ class InventoryLogicTest {
         chestItem.setVipLevel((byte) 1);
         user.addEquipment(chestItem);
 
-        assertFalse(user.hasEquipment(char1Equip.getEquipIndex(), (byte) 0, (byte) 1),
-                "hasEquipment must not match equipment belonging to another character");
-        assertTrue(user.hasEquipment(char1Equip.getEquipIndex(), (byte) 1, (byte) 1));
+        assertFalse(user.hasEquipment(differentEquipSameIndex.getEquipmentId(), (byte) 1),
+                "hasEquipment must not match another equipment sharing the same equipIndex");
+        assertTrue(user.hasEquipment(char1Equip.getEquipmentId(), (byte) 1));
 
         // Expired equipped item must not appear in getEquips()
         Equipment char0Equip = createTemplateEquipment((short) 21, (byte) 0, 1000, -1, false);
@@ -560,5 +571,102 @@ class InventoryLogicTest {
         assertTrue(equipped.isExpired());
         assertNotEquals(char0Equip.getEquipIndex(), user.getEquips()[0],
                 "Expired equipment must be ignored by getEquips()");
+    }
+
+    @Test
+    void formulaCraftingValidatesEquipmentIdMergedItemsAndStatRanges() throws Exception {
+        FormulaMessageHandler formulaHandler = new FormulaMessageHandler(recordingSender);
+
+        Equipment requiredGun = createTemplateEquipment((short) 100, (byte) 0, 5000, -1, false);
+        requiredGun.setEquipIndex((short) 5);
+        Equipment wrongTypeHat = createTemplateEquipment((short) 101, (byte) 1, 500, -1, false);
+        wrongTypeHat.setEquipIndex((short) 5); // same characterId & equipIndex, different equipType/equipmentId
+        Equipment resultGun = createTemplateEquipment((short) 102, (byte) 0, 10000, -1, false);
+        resultGun.setEquipIndex((short) 6);
+
+        SpecialItem material = new SpecialItem();
+        material.setId((byte) 80);
+        material.setName("Formula Scroll");
+        material.setDetail("");
+        material.setPriceXu(2000);
+        material.setPriceLuong(-1);
+
+        SpecialItem gem = new SpecialItem();
+        gem.setId((byte) 81);
+        gem.setName("Gem");
+        gem.setDetail("");
+        gem.setPriceXu(100);
+        gem.setPriceLuong(-1);
+
+        Formula formula = new Formula();
+        formula.setMaterial(material);
+        formula.setLevel((byte) 0);
+        formula.setLevelRequired((byte) 10);
+        formula.setEquipType((byte) 0);
+        formula.setCharacterId((byte) 0);
+        formula.setRequiredEquip(requiredGun);
+        formula.setResultEquip(resultGun);
+        formula.setAddPointsMin(new byte[]{1, 1, 1, 1, 1});
+        formula.setAddPointsMax(new byte[]{2, 2, 2, 2, 2});
+        formula.setAddPercentsMin(new byte[]{0, 0, 0, 0, 0});
+        formula.setAddPercentsMax(new byte[]{1, 1, 1, 1, 1});
+        formula.setDetails(new String[]{"Test"});
+        // Duplicate item IDs in requiredItems: total gem needed = 2 + 2 = 4
+        formula.setRequiredItems(List.of(
+                new SpecialItemChest((short) 2, gem),
+                new SpecialItemChest((short) 2, gem)
+        ));
+        FormulaManager.addFormula(formula);
+
+        User user = newUser(1);
+        user.setXu(10_000);
+        Session session = newSession(user);
+
+        // 1. User only owns wrongTypeHat (same equipIndex=5, different equipType/equipmentId) -> must fail
+        EquipmentChest wrongHatChest = new EquipmentChest();
+        wrongHatChest.setEquipment(wrongTypeHat);
+        wrongHatChest.setVipLevel((byte) 0);
+        user.addEquipment(wrongHatChest);
+        user.addSpecialItemChest(new SpecialItemChest((short) 5, gem));
+
+        ByteArrayOutputStream craftReq = new ByteArrayOutputStream();
+        DataOutputStream dos = new DataOutputStream(craftReq);
+        dos.writeByte(material.getId());
+        dos.writeByte(2); // action = craft
+        dos.writeByte(0); // formula index
+        dos.flush();
+
+        formulaHandler.handleMergeEquipments(session, new Message(Cmd.FOMULA, craftReq.toByteArray()));
+        assertEquals(10_000, user.getXu(), "Must not deduct xu when required equipmentId is missing");
+        assertEquals(5, user.getInventorySpecialItemCount(gem.getId()));
+        assertTrue(user.hasEquipment(wrongTypeHat.getEquipmentId(), (byte) 0));
+
+        // 2. Give user the exact requiredGun, but only 3 gems (less than merged total 4) -> must fail
+        EquipmentChest requiredGunChest = new EquipmentChest();
+        requiredGunChest.setEquipment(requiredGun);
+        requiredGunChest.setVipLevel((byte) 0);
+        user.addEquipment(requiredGunChest);
+        user.getSpecialItemById(gem.getId()).setQuantity((short) 3);
+
+        formulaHandler.handleMergeEquipments(session, new Message(Cmd.FOMULA, craftReq.toByteArray()));
+        assertEquals(10_000, user.getXu(), "Must not deduct xu when aggregated required item count is insufficient");
+        assertEquals(3, user.getInventorySpecialItemCount(gem.getId()));
+        assertTrue(user.hasEquipment(requiredGun.getEquipmentId(), (byte) 0));
+
+        // 3. Invalid stat range (min > max) -> must fail cleanly without deducting xu or items
+        user.getSpecialItemById(gem.getId()).setQuantity((short) 4);
+        formula.setAddPointsMin(new byte[]{5, 1, 1, 1, 1});
+        formulaHandler.handleMergeEquipments(session, new Message(Cmd.FOMULA, craftReq.toByteArray()));
+        assertEquals(10_000, user.getXu(), "Must not deduct xu when formula stat range is invalid");
+        assertEquals(4, user.getInventorySpecialItemCount(gem.getId()));
+        assertTrue(user.hasEquipment(requiredGun.getEquipmentId(), (byte) 0));
+
+        // 4. Valid stat range + sufficient merged items + exact requiredGun -> must succeed
+        formula.setAddPointsMin(new byte[]{1, 1, 1, 1, 1});
+        formulaHandler.handleMergeEquipments(session, new Message(Cmd.FOMULA, craftReq.toByteArray()));
+        assertEquals(8_000, user.getXu(), "Must deduct materialPriceXu when user has no formula scroll");
+        assertEquals(0, user.getInventorySpecialItemCount(gem.getId()), "Must consume merged total of 4 gems");
+        assertFalse(user.hasEquipment(requiredGun.getEquipmentId(), (byte) 0), "Must consume required equipment");
+        assertTrue(user.hasEquipment(resultGun.getEquipmentId(), (byte) 1), "Must grant crafted equipment at vipLevel + 1");
     }
 }
