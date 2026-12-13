@@ -32,30 +32,24 @@ public class GameDataService {
     private final MapDAO mapDAO;
     private final CharacterDAO characterDAO;
     private final EquipmentDAO equipmentDAO;
-    private final CaptionLevelDAO captionLevelDAO;
     private final FightItemDAO fightItemDAO;
     private final ClanShopDAO clanShopDAO;
     private final SpecialItemDAO specialItemDAO;
     private final FormulaDAO formulaDAO;
-    private final PaymentDAO paymentDAO;
     private final MissionDAO missionDAO;
     private final DailyMissionDAO dailyMissionDAO;
-    private final ExperienceLevelDAO experienceLevelDAO;
     private final FabricateItemDAO fabricateItemDAO;
 
-    public GameDataService(MapDAO mapDAO, CharacterDAO characterDAO, EquipmentDAO equipmentDAO, CaptionLevelDAO captionLevelDAO, FightItemDAO fightItemDAO, ClanShopDAO clanShopDAO, SpecialItemDAO specialItemDAO, FormulaDAO formulaDAO, PaymentDAO paymentDAO, MissionDAO missionDAO, DailyMissionDAO dailyMissionDAO, ExperienceLevelDAO experienceLevelDAO, FabricateItemDAO fabricateItemDAO) {
+    public GameDataService(MapDAO mapDAO, CharacterDAO characterDAO, EquipmentDAO equipmentDAO, FightItemDAO fightItemDAO, ClanShopDAO clanShopDAO, SpecialItemDAO specialItemDAO, FormulaDAO formulaDAO, MissionDAO missionDAO, DailyMissionDAO dailyMissionDAO, FabricateItemDAO fabricateItemDAO) {
         this.mapDAO = mapDAO;
         this.characterDAO = characterDAO;
         this.equipmentDAO = equipmentDAO;
-        this.captionLevelDAO = captionLevelDAO;
         this.fightItemDAO = fightItemDAO;
         this.clanShopDAO = clanShopDAO;
         this.specialItemDAO = specialItemDAO;
         this.formulaDAO = formulaDAO;
-        this.paymentDAO = paymentDAO;
         this.missionDAO = missionDAO;
         this.dailyMissionDAO = dailyMissionDAO;
-        this.experienceLevelDAO = experienceLevelDAO;
         this.fabricateItemDAO = fabricateItemDAO;
     }
 
@@ -233,15 +227,12 @@ public class GameDataService {
         mapDAO.loadAll();
         characterDAO.loadAll();
         equipmentDAO.loadAll();
-        captionLevelDAO.loadAll();
         fightItemDAO.loadAll();
         clanShopDAO.loadAll();
         specialItemDAO.loadAll();
         formulaDAO.loadAll();
-        paymentDAO.loadAll();
         missionDAO.loadAll();
         dailyMissionDAO.loadAll();
-        experienceLevelDAO.loadAll();
         fabricateItemDAO.loadAll();
     }
 

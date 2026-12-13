@@ -8,7 +8,14 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class ClanXpManager {
-    public static final List<LevelXpRequired> LEVEL_XP_REQUIRED_LIST = new ArrayList<>();
+    public static final List<LevelXpRequired> LEVEL_XP_REQUIRED_LIST = new ArrayList<>(127);
+
+    static {
+        for (int level = 1; level <= 127; level++) {
+            int xp = (level * (level - 1) / 2) * 50_000;
+            LEVEL_XP_REQUIRED_LIST.add(new LevelXpRequired((short) level, xp));
+        }
+    }
 
     public static int getMaxLevel() {
         if (LEVEL_XP_REQUIRED_LIST.isEmpty()) {
