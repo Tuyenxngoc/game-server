@@ -11,22 +11,18 @@ import com.teamobi.mobiarmy2.util.RandomUtil;
 import com.teamobi.mobiarmy2.util.Utils;
 import lombok.Getter;
 import lombok.Setter;
-import lombok.extern.slf4j.Slf4j;
 
 import java.util.ArrayList;
 import java.util.List;
 
-@Slf4j
 @Getter
 @Setter
 public class Player {
     // Hằng số K trong công thức: P = stat / (stat + K)
-    // Ý nghĩa:
-    // - Khi stat = 3825 → hiệu quả = 50%
-    // - Điều khiển tốc độ tăng (diminishing return)
-    // - Stat càng cao → tăng hiệu quả càng chậm, không bao giờ đạt 100%
-    // Dùng cho các hệ: luck (tỉ lệ), phòng thủ (giảm damage), v.v.
-    public static final int STAT_HALF_EFFECT_POINT = 3825;
+    // - LUCK_HALF_EFFECT_POINT = 3825: dùng cho may mắn (luck = 3825 -> tỉ lệ 50%)
+    // - DEFENSE_HALF_EFFECT_POINT = 10000: dùng cho phòng thủ (defense = 10000 -> giảm 50% sát thương)
+    public static final int LUCK_HALF_EFFECT_POINT = 3825;
+    public static final int DEFENSE_HALF_EFFECT_POINT = 10000;
 
     protected IFightBase fightManager;
     protected User user;
@@ -218,8 +214,8 @@ public class Player {
     }
 
     public void nextLuck() {
-        // Tỉ lệ = luck / (luck + BASE_STAT_LIMIT)
-        isLucky = RandomUtil.nextInt(luck + STAT_HALF_EFFECT_POINT) < luck;
+        // Tỉ lệ = luck / (luck + LUCK_HALF_EFFECT_POINT)
+        isLucky = RandomUtil.nextInt(luck + LUCK_HALF_EFFECT_POINT) < luck;
     }
 
     public void decreaseWindStopCount() {
@@ -462,9 +458,9 @@ public class Player {
             impactRadius = 250;
         }
 
-        // Nhân đôi tầm ảnh hưởng nếu sử dụng kỹ năng pow với các nhân vật cụ thể
+        // Nhân đôi tầm ảnh hưởng nếu đạn được bắn bằng kỹ năng pow với các nhân vật cụ thể
         // Riêng Chicky (6) chỉ nhân đôi tầm ảnh hưởng cho quả trứng (bullId == 20), không nhân đôi đạn mẹ (bullId == 19)
-        if (shooter.isUsePow() && (shooterCharacterId == 3 || shooterCharacterId == 4
+        if (bull.isPow() && (shooterCharacterId == 3 || shooterCharacterId == 4
                 || (shooterCharacterId == 6 && bullId == 20)
                 || shooterCharacterId == 7 || shooterCharacterId == 8)) {
             impactRadius *= 2;
@@ -494,8 +490,8 @@ public class Player {
             damage *= 2;
         }
 
-        // Tăng sát thương từ item clan khi sử dụng tuyệt chiêu Pow
-        if (shooter.isUsePow()) {
+        // Tăng sát thương từ item clan khi đạn được bắn bằng tuyệt chiêu Pow
+        if (bull.isPow()) {
             if (shooter.hasClanItem(4)) {
                 damage = Utils.calculatePercentBonus(damage, 5); // +5% damage
             }
@@ -523,15 +519,11 @@ public class Player {
         }
 
         if (effectiveDefense > 0) {
-            log.info("Effective Defense: {}", effectiveDefense);
-
-            // Áp dụng công thức phòng thủ: D = A * STAT_HALF_EFFECT_POINT /
-            // (STAT_HALF_EFFECT_POINT + DEF)
+            // Áp dụng công thức phòng thủ: D = A * DEFENSE_HALF_EFFECT_POINT /
+            // (DEFENSE_HALF_EFFECT_POINT + DEF)
             damage = (int) Math
-                    .round((double) damage * STAT_HALF_EFFECT_POINT / (STAT_HALF_EFFECT_POINT + effectiveDefense));
+                    .round((double) damage * DEFENSE_HALF_EFFECT_POINT / (DEFENSE_HALF_EFFECT_POINT + effectiveDefense));
         }
-
-        log.info("Damage: {}", damage);
 
         int oldHp = hp;
         updateHP(-damage);

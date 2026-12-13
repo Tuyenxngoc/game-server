@@ -777,9 +777,8 @@ public class User {
         }
 
         // HP
-        int hp = 1000 + baseAbility[0] * 10 + totalPointEquip[0] * 10;
-        hp += (1000 + baseAbility[0]) * totalPercentEquip[0] / 100;
-        ability[0] = hp;
+        int hpPoint = baseAbility[0] + totalPointEquip[0];
+        ability[0] = Utils.calculatePercentBonus(1000 + hpPoint * 10, totalPercentEquip[0]);
 
         // DAMAGE
         int damPoint = baseAbility[1] + totalPointEquip[1];

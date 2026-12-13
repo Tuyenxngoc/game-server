@@ -45,12 +45,14 @@ public class Bullet {
     protected boolean canPassThroughMap;// Đạn có thể xuyên qua map
     protected boolean canCollide = true;// Đạn có thể va chạm
     protected boolean canSuperType = true;// Đạn có thể tính super type
+    protected boolean isPow;// Đạn được bắn bằng tuyệt chiêu Pow (chốt lúc tạo đạn)
     protected boolean isCollected;// Đạn đã bị thu hồi (va chạm hoặc bay ra ngoài map)
 
     public Bullet(BulletManager bulletManager, byte bullId, int damage, Player player, int x, int y, int vx, int vy, int msg, int g100) {
         this.bulletManager = bulletManager;
         this.bullId = bullId;
         this.damage = (int) Math.round((double) damage * player.getDamagePercent() / 100);
+        this.isPow = player != null && player.isUsePow() && player.getUsedItemId() <= 0;
         this.player = player;
         this.x = (short) x;
         this.y = (short) y;

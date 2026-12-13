@@ -1049,6 +1049,15 @@ public class FightManager implements IFightManager {
         }
     }
 
+    private void clearLuckyPlayers() {
+        for (byte i = 0; i < MAX_USER_FIGHT; i++) {
+            Player player = players[i];
+            if (player != null) {
+                player.setLucky(false);
+            }
+        }
+    }
+
     private void updateLuckyPlayers() {
         for (byte i = 0; i < MAX_USER_FIGHT; i++) {
             Player player = players[i];
@@ -2422,6 +2431,7 @@ public class FightManager implements IFightManager {
         if (bulletManager.getBullets().isEmpty()) {
             log.warn("createShoot produced 0 bullets: index={}, characterId={}, usedItemId={}, bullId={}",
                     player.getIndex(), player.getCharacterId(), player.getUsedItemId(), bullId);
+            clearLuckyPlayers();
             bulletManager.resetBullets();
             if (isNextTurn) {
                 doNextTurn();

@@ -2,6 +2,7 @@ package com.teamobi.mobiarmy2.fight;
 
 import com.teamobi.mobiarmy2.entity.User;
 import com.teamobi.mobiarmy2.fight.bullet.BalloonLazer;
+import com.teamobi.mobiarmy2.entity.User;
 import com.teamobi.mobiarmy2.fight.bullet.ChickyTrung;
 import com.teamobi.mobiarmy2.fight.bullet.ItemBomHenGio;
 import com.teamobi.mobiarmy2.fight.bullet.ItemTenLua;
@@ -387,6 +388,74 @@ class MissingBulletsTest {
         bm.updateBullets();
 
         assertTrue(zeroForce.isCollected());
+    }
+
+    @Test
+    void timeBombDoesNotInheritLaterPowRadiusOrClanBonus() throws Exception {
+        FightManager fm = new FightManager(null, null, null);
+        FightMapManager map = setupMap(fm, 500, 300, 0, 200, 500, 50);
+        BulletManager bm = new BulletManager(fm, map);
+
+        // King Kong (id=3) có item clan Pow (4: +5%, 11: +10%)
+        Player shooter = new Player(fm, 0, 100, 200, 1000, 1000, (short) 0, (byte) 3, true);
+        boolean[] clanItems = new boolean[16];
+        clanItems[4] = true;
+        clanItems[11] = true;
+        shooter.setClanItems(clanItems);
+        shooter.setUsedItemId((byte) 31); // Item bom hẹn giờ
+
+        // Đặt bom tại x=200, rơi chạm đất y=200
+        ItemBomHenGio bomb = new ItemBomHenGio(bm, BulletDamage.ITEM_TIME_BOMB.damage(), shooter, 200, 190, 0, 10);
+        bm.addBullet(bomb);
+        bm.updateBullets();
+        bm.resetBullets();
+
+        // Lượt sau trước khi bom nổ, chủ bom bật Pow
+        shooter.resetValueInNewTurn();
+        shooter.setUsePow(true);
+
+        // Mục tiêu A ở khoảng cách 90px (ngoài bán kính thường 70+12=82, nhưng trong bán kính x2 140+12=152)
+        Player farTarget = new Player(fm, 1, 290, 200, 1000, 1000, (short) 0, (byte) 0, false);
+        // Mục tiêu B đứng ngay điểm nổ (khoảng cách ~12px <= width/2) -> phải chịu đúng 600 damage, không cộng clan Pow
+        Player closeTarget = new Player(fm, 2, 200, 200, 1000, 1000, (short) 0, (byte) 0, false);
+
+        fm.getPlayers()[0] = shooter;
+        fm.getPlayers()[1] = farTarget;
+        fm.getPlayers()[2] = closeTarget;
+        setField(fm, "totalPlayers", 3);
+
+        // Tick đến khi bom nổ
+        bm.tickAndFlushBombs(null); // activate (count=5)
+        bm.tickAndFlushBombs(null); // 4
+        bm.tickAndFlushBombs(null); // 3
+        bm.tickAndFlushBombs(null); // 2
+        bm.tickAndFlushBombs(null); // 1 -> explode
+
+        assertEquals(1000, farTarget.getHp(), "Time bomb must NOT double impactRadius from shooter's later Pow");
+        assertEquals(400, closeTarget.getHp(), "Time bomb must NOT gain clan Pow damage bonuses from shooter's later Pow");
+    }
+
+    @Test
+    void emptyShootClearsLuckyFlags() throws Exception {
+        FightManager fm = new FightManager(null, null, null);
+        setupMap(fm, 500, 300, 0, 200, 500, 50);
+        setField(fm, "phase", FightPhase.PLAYER_ACTION);
+
+        Player p0 = new Player(fm, 0, 100, 200, 1000, 1000, (short) 0, (byte) 0, true);
+        Player p1 = new Player(fm, 1, 200, 200, 1000, 1000, (short) 0, (byte) 0, false);
+        p0.setUser(new User(null, null));
+        p1.setUser(new User(null, null));
+        p0.setLuck(1_000_000_000);
+        p1.setLuck(1_000_000_000);
+        fm.getPlayers()[0] = p0;
+        fm.getPlayers()[1] = p1;
+        setField(fm, "totalPlayers", 2);
+
+        // bullId=99 không hợp lệ -> addShoot trả 0 viên đạn -> phải dọn sạch cờ isLucky
+        fm.createShoot(p0, (byte) 99, (short) 45, (byte) 10, (byte) 0, (byte) 1, false);
+
+        assertFalse(p0.isLucky(), "Shooter lucky flag must be cleared when shot produces 0 bullets");
+        assertFalse(p1.isLucky(), "Other players' lucky flags must be cleared when shot produces 0 bullets");
     }
 
     private static FightMapManager setupMap(FightManager fm, int mapW, int mapH,
