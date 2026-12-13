@@ -47,7 +47,8 @@ class IceFortressMapTest {
 
         assertEquals(1000, mapManager.getWidth());
         assertEquals(500, mapManager.getHeight());
-        assertEquals(37, mapManager.getMapTiles().size());
+        assertEquals(86, mapManager.getMapTiles().size());
+        assertTrue(mapManager.getMapTiles().size() <= 127, "Tile count must fit signed byte for client");
 
         List<short[]> positions = mapManager.getRandomPlayerPositions(8);
         assertEquals(8, positions.size());
@@ -60,6 +61,21 @@ class IceFortressMapTest {
                 }
             }
             assertTrue(foundGround, "Spawn point (" + pos[0] + "," + pos[1] + ") must have solid ice beneath it");
+        }
+
+        // Verify all ground boss spawn points have solid ground directly beneath them
+        short[][] groundBossSpawns = {
+                {640, 410}, {810, 410}, {780, 285}, {880, 285}, {500, 250}, {720, 410}, {660, 410}
+        };
+        for (short[] pos : groundBossSpawns) {
+            boolean foundGround = false;
+            for (int dy = 0; dy <= 25; dy++) {
+                if (mapManager.isCollision(pos[0], (short) (pos[1] + dy))) {
+                    foundGround = true;
+                    break;
+                }
+            }
+            assertTrue(foundGround, "Boss spawn (" + pos[0] + "," + pos[1] + ") must have solid ice beneath it");
         }
     }
 
