@@ -391,7 +391,7 @@ public class ClanDAO {
                     if (contributeTimestamp != null && !Utils.isNullOrEmpty(contributionText)) {
                         LocalDateTime currentTime = LocalDateTime.now();
                         LocalDateTime contributionTime = contributeTimestamp.toLocalDateTime();
-                        String formattedTime = Utils.getStringTimeBySecond(Duration.between(currentTime, contributionTime).getSeconds());
+                        String formattedTime = Utils.getStringTimeBySecond(Duration.between(contributionTime, currentTime).getSeconds());
                         clanMemDTO.setContributeText(String.format("%s %s trước", contributionText, formattedTime));
                     } else {
                         clanMemDTO.setContributeText("Chưa đóng góp");

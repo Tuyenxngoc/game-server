@@ -9,6 +9,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -75,24 +76,29 @@ public class UserCharacterDAO {
         return null;
     }
 
-    public Optional<Integer> create(int userId, byte characterId) {
+    public Optional<Long> create(int userId, byte characterId) {
         try (Connection connection = hikariCPManager.getConnection()) {
-            return create(connection, userId, characterId);
+            return Optional.of(create(connection, userId, characterId));
         } catch (SQLException e) {
             e.printStackTrace();
             return Optional.empty();
         }
     }
 
-    public Optional<Integer> create(Connection connection, int userId, byte characterId) throws SQLException {
+    public long create(Connection connection, int userId, byte characterId) throws SQLException {
         // language=SQL
         String sql = "INSERT INTO `user_characters`(`user_id`, `character_id`) VALUES (?,?)";
-        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             statement.setInt(1, userId);
             statement.setByte(2, characterId);
-            int rowsUpdated = statement.executeUpdate();
-            return Optional.of(rowsUpdated);
+            statement.executeUpdate();
+            try (ResultSet rs = statement.getGeneratedKeys()) {
+                if (rs.next()) {
+                    return rs.getLong(1);
+                }
+            }
         }
+        throw new SQLException("Insert into user_characters succeeded but no generated key returned");
     }
 
     public void update(UserCharacterDTO userCharacterDTO) {

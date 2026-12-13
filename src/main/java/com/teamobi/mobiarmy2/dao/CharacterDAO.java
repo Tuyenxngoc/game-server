@@ -19,7 +19,7 @@ public class CharacterDAO {
     public void loadAll() {
         try (Connection connection = hikariCPManager.getConnection();
              Statement statement = connection.createStatement()) {
-            try (ResultSet resultSet = statement.executeQuery("SELECT character_id, name, xu, luong, wind_resistance, min_angle, damage, bullet_damage, bullet_count FROM `characters`")) {
+            try (ResultSet resultSet = statement.executeQuery("SELECT character_id, name, xu, luong, wind_resistance, min_angle, damage, bullet_damage, bullet_count FROM `characters` ORDER BY character_id")) {
                 CharacterManager.CHARACTERS.clear();
 
                 while (resultSet.next()) {

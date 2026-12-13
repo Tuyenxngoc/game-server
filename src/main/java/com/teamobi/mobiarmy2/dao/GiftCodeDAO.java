@@ -22,7 +22,7 @@ public class GiftCodeDAO {
 
     public GiftCodeDTO findById(String code) {
         try (Connection connection = hikariCPManager.getConnection();
-             PreparedStatement statement = connection.prepareStatement("SELECT * FROM gift_codes WHERE code = ?")) {
+             PreparedStatement statement = connection.prepareStatement("SELECT * FROM gift_codes WHERE code = ? AND enabled = 1")) {
             statement.setString(1, code);
             try (ResultSet resultSet = statement.executeQuery()) {
                 if (resultSet.next()) {
@@ -47,7 +47,7 @@ public class GiftCodeDAO {
 
     public boolean decrementUsageLimit(Connection connection, long giftCodeId) throws SQLException {
         // language=SQL
-        String sql = "UPDATE gift_codes SET usage_limit = usage_limit - 1 WHERE gift_code_id = ? AND usage_limit > 0";
+        String sql = "UPDATE gift_codes SET usage_limit = usage_limit - 1, used_count = used_count + 1 WHERE gift_code_id = ? AND enabled = 1 AND usage_limit > 0";
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, giftCodeId);
             return statement.executeUpdate() > 0;
