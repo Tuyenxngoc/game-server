@@ -24,6 +24,10 @@ public interface IFightManager extends IFightBase {
 
     void addPendingBoss(Boss player);
 
+    default int scaleBossHp(int baseHp) {
+        return baseHp;
+    }
+
     default byte getMatchMapId() {
         return -1;
     }

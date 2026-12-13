@@ -19,7 +19,7 @@ public class SmallBoomAdd extends Bullet {
         FightMapManager map = bulletManager.getFightMapManager();
         if (isCollected && x > 0 && x < map.getWidth() && y < map.getHeight()) {
             IFightManager fightManager = (IFightManager) bulletManager.getFightManager();
-            Boss boss = new SmallBoom(fightManager, x, y, (short) 1000);
+            Boss boss = new SmallBoom(fightManager, x, y, fightManager.scaleBossHp(500));
             fightManager.addPendingBoss(boss);
         }
     }

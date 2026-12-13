@@ -55,6 +55,8 @@ public class FightManager implements IFightManager {
     public static final int VOLCANIC_POISON_INTERVAL = 4;
     public static final short VOLCANIC_HIGH_GROUND_MAX_Y = 220;
     public static final int VOLCANIC_HIGH_GROUND_BONUS_ANGRY = 10;
+    public static final double BOSS_HP_SCALE_DIVISOR = 100.0;
+    public static final double BOSS_HP_MAX_MULTIPLIER = 12.0;
     private static final byte[][] BOSS_COUNTS = {
             {4, 6, 6, 8, 8, 8, 10, 10},
             {4, 6, 6, 6, 8, 8, 10, 10},
@@ -127,6 +129,8 @@ public class FightManager implements IFightManager {
     private int lastGiftBoxSpawnTurn = 0;
     @Getter
     private int bossWave = 1;
+    @Getter
+    private double bossHpMultiplier = 1.0;
     private final int[] previousPlayerHp = new int[MAX_USER_FIGHT];
     @Getter
     private FightPhase phase = FightPhase.NOT_STARTED;
@@ -541,6 +545,7 @@ public class FightManager implements IFightManager {
         giftBoxSpawnedCount = 0;
         lastGiftBoxSpawnTurn = 0;
         bossWave = 1;
+        bossHpMultiplier = 1.0;
         Arrays.fill(previousPlayerHp, -1);
         phase = FightPhase.NOT_STARTED;
         currentMatch = null;
@@ -1210,11 +1215,52 @@ public class FightManager implements IFightManager {
      * Số lượng Boss sẽ tự động co can (scale) theo số người chơi tham gia trong
      * phòng (sử dụng mảng BOSS_COUNTS).
      */
+    static double calculateBossHpMultiplier(double avgTotalUpgradePoints) {
+        if (avgTotalUpgradePoints <= 0) {
+            return 1.0;
+        }
+        double multiplier = 1.0 + (avgTotalUpgradePoints / BOSS_HP_SCALE_DIVISOR);
+        return Math.min(multiplier, BOSS_HP_MAX_MULTIPLIER);
+    }
+
+    double calculateRoomAverageUpgradePoints() {
+        if (players == null) {
+            return 0.0;
+        }
+        long totalPoints = 0;
+        int countedPlayers = 0;
+        for (int i = 0; i < MAX_USER_FIGHT; i++) {
+            Player player = players[i];
+            if (player == null || player.getUser() == null) {
+                continue;
+            }
+            short[] addedPoints = player.getUser().getCurrentAddedPoints();
+            if (addedPoints != null) {
+                for (short p : addedPoints) {
+                    if (p > 0) {
+                        totalPoints += p;
+                    }
+                }
+            }
+            countedPlayers++;
+        }
+        return countedPlayers == 0 ? 0.0 : (double) totalPoints / countedPlayers;
+    }
+
+    @Override
+    public int scaleBossHp(int baseHp) {
+        if (baseHp <= 1) {
+            return baseHp;
+        }
+        return Math.max(1, (int) Math.round(baseHp * bossHpMultiplier));
+    }
+
     private void initMapBosses() {
         byte playerCount = currentMatch != null ? currentMatch.numPlayers() : 0;
         if (playerCount <= 0) {
             return;
         }
+        bossHpMultiplier = calculateBossHpMultiplier(calculateRoomAverageUpgradePoints());
         int countIndex = Math.min(playerCount - 1, BOSS_COUNTS[0].length - 1);
         List<Boss> spawnBosses = new ArrayList<>();
 
@@ -1224,8 +1270,7 @@ public class FightManager implements IFightManager {
                 for (byte i = 0; i < bossCount; i++) {
                     short bossX = (short) ((i % 2 == 0) ? RandomUtil.nextInt(95, 315) : RandomUtil.nextInt(890, 1070));
                     short bossY = (short) (50 + 40 * RandomUtil.nextInt(3));
-                    short bossHealth = 800;
-                    Boss boss = new BigBoom(this, bossX, bossY, bossHealth);
+                    Boss boss = new BigBoom(this, bossX, bossY, scaleBossHp(800));
                     spawnBosses.add(boss);
                 }
             }
@@ -1235,8 +1280,7 @@ public class FightManager implements IFightManager {
                 for (byte i = 0; i < bossCount; i++) {
                     short bossX = (short) (RandomUtil.nextInt(445, 800) + i * 50);
                     short bossY = 180;
-                    short bossHealth = 1100;
-                    Boss boss = new BigBoom(this, bossX, bossY, bossHealth);
+                    Boss boss = new BigBoom(this, bossX, bossY, scaleBossHp(1100));
                     spawnBosses.add(boss);
                 }
             }
@@ -1248,7 +1292,7 @@ public class FightManager implements IFightManager {
                 for (byte i = 0; i < bossCount; i++) {
                     short x = tempX[i % tempX.length];
                     short y = tempY[i % tempY.length];
-                    Boss boss = new RobotSpider(this, x, y, (short) 900);
+                    Boss boss = new RobotSpider(this, x, y, scaleBossHp(900));
                     spawnBosses.add(boss);
                 }
             }
@@ -1259,7 +1303,7 @@ public class FightManager implements IFightManager {
                 for (int i = 0; i < bossCount; i++) {
                     short X = tempX[i % tempX.length];
                     short Y = 200;
-                    Boss boss = new Robot(this, X, Y, (short) 2750);
+                    Boss boss = new Robot(this, X, Y, scaleBossHp(2750));
                     spawnBosses.add(boss);
                 }
             }
@@ -1267,13 +1311,13 @@ public class FightManager implements IFightManager {
             case 34 -> {// T. rex máy
                 short X = 886;
                 short Y = 428;
-                Boss tRex = new TRex(this, X, Y, (short) 8000);
+                Boss tRex = new TRex(this, X, Y, scaleBossHp(8000));
                 spawnBosses.add(tRex);
 
                 byte bossCount = BOSS_COUNTS[4][countIndex];
                 for (byte i = 0; i < bossCount; i++) {
                     X = (short) (RandomUtil.nextInt(470, 755));
-                    Boss bigBoom = new BigBoom(this, X, Y, (short) 600);
+                    Boss bigBoom = new BigBoom(this, X, Y, scaleBossHp(600));
                     spawnBosses.add(bigBoom);
                 }
             }
@@ -1283,7 +1327,7 @@ public class FightManager implements IFightManager {
                 for (byte i = 0; i < bossCount; i++) {
                     short X = (short) (RandomUtil.nextInt(300, 800));
                     short Y = (short) RandomUtil.nextInt(-350, 100);
-                    Boss boss = new UFO(this, X, Y, (short) 1650);
+                    Boss boss = new UFO(this, X, Y, scaleBossHp(1650));
                     spawnBosses.add(boss);
                 }
             }
@@ -1296,16 +1340,17 @@ public class FightManager implements IFightManager {
                 balloon.getBodyParts()[0] = balloon;
                 spawnBosses.add(balloon);
 
-                BalloonGun balloonGun = new BalloonGun(this, (short) (X + 51), (short) (Y + 19), (short) 2900);
+                BalloonGun balloonGun = new BalloonGun(this, (short) (X + 51), (short) (Y + 19), scaleBossHp(2900));
                 balloon.getBodyParts()[1] = balloonGun;
                 spawnBosses.add(balloonGun);
 
-                BalloonGunBig balloonGunBig = new BalloonGunBig(this, (short) (X - 5), (short) (Y + 30), (short) 3700);
+                BalloonGunBig balloonGunBig = new BalloonGunBig(this, (short) (X - 5), (short) (Y + 30),
+                        scaleBossHp(3700));
                 balloon.getBodyParts()[2] = balloonGunBig;
                 spawnBosses.add(balloonGunBig);
 
                 BalloonFanBack balloonFanBack = new BalloonFanBack(this, (short) (X - 67), (short) (Y - 6),
-                        (short) 1650);
+                        scaleBossHp(1650));
                 balloon.getBodyParts()[3] = balloonFanBack;
                 spawnBosses.add(balloonFanBack);
             }
@@ -1315,7 +1360,7 @@ public class FightManager implements IFightManager {
                 for (byte i = 0; i < bossCount; i++) {
                     short X = (short) RandomUtil.nextInt(20, fightMapManager.getWidth() - 20);
                     short Y = (short) 250;
-                    Boss boss = new VenomousSpider(this, X, Y, (short) 1650);
+                    Boss boss = new VenomousSpider(this, X, Y, scaleBossHp(1650));
                     spawnBosses.add(boss);
                 }
             }
@@ -1325,7 +1370,7 @@ public class FightManager implements IFightManager {
                 for (byte i = 0; i < bossCount; i++) {
                     short X = (short) ((short) 700 - i * 80);
                     short Y = (short) (RandomUtil.nextInt(30));
-                    Boss boss = new Ghost(this, X, Y, (short) 1400);
+                    Boss boss = new Ghost(this, X, Y, scaleBossHp(1400));
                     spawnBosses.add(boss);
                 }
             }
@@ -1335,7 +1380,7 @@ public class FightManager implements IFightManager {
                 for (byte i = 0; i < bossCount; i++) {
                     short X = (short) (700 - i * 80);
                     short Y = (short) RandomUtil.nextInt(30);
-                    Boss boss = new Ghost2(this, X, Y, (short) 1400);
+                    Boss boss = new Ghost2(this, X, Y, scaleBossHp(1400));
                     spawnBosses.add(boss);
                 }
             }
@@ -1347,28 +1392,29 @@ public class FightManager implements IFightManager {
                 short[] spiderX = {780, 880, 500};
                 short[] spiderY = {285, 285, 250};
                 for (int i = 0; i < pairCount; i++) {
-                    spawnBosses.add(new BigBoom(this, boomX[i % boomX.length], (short) 410, 1000));
-                    spawnBosses.add(new RobotSpider(this, spiderX[i % spiderX.length], spiderY[i % spiderY.length], 1100));
+                    spawnBosses.add(new BigBoom(this, boomX[i % boomX.length], (short) 410, scaleBossHp(1000)));
+                    spawnBosses.add(new RobotSpider(this, spiderX[i % spiderX.length], spiderY[i % spiderY.length],
+                            scaleBossHp(1100)));
                 }
                 if (playerCount >= 7) {
-                    spawnBosses.add(new RobotSpider(this, spiderX[2], spiderY[2], 1100));
+                    spawnBosses.add(new RobotSpider(this, spiderX[2], spiderY[2], scaleBossHp(1100)));
                 }
             }
 
             case CURSED_ISLAND_MAP_ID -> {// Đảo nguyền rủa
-                spawnBosses.add(new TRex(this, (short) 730, (short) 356, 6500));
+                spawnBosses.add(new TRex(this, (short) 730, (short) 356, scaleBossHp(6500)));
 
                 int spiderCount = playerCount >= 3 ? 2 : 1;
                 short[] spiderX = {795, 890};
                 for (int i = 0; i < spiderCount; i++) {
-                    spawnBosses.add(new VenomousSpider(this, spiderX[i], (short) 220, 1500));
+                    spawnBosses.add(new VenomousSpider(this, spiderX[i], (short) 220, scaleBossHp(1500)));
                 }
 
                 int ghostCount = playerCount >= 6 ? 3 : (playerCount >= 3 ? 2 : 1);
                 short[] ghostX = {620, 820, 460};
                 short[] ghostY = {90, 70, 80};
                 for (int i = 0; i < ghostCount; i++) {
-                    spawnBosses.add(new Ghost(this, ghostX[i], ghostY[i], 1300));
+                    spawnBosses.add(new Ghost(this, ghostX[i], ghostY[i], scaleBossHp(1300)));
                 }
             }
 
@@ -1377,14 +1423,14 @@ public class FightManager implements IFightManager {
                 short[] robotX = {700, 885, 905};
                 short[] robotY = {177, 303, 435};
                 for (int i = 0; i < robotCount; i++) {
-                    spawnBosses.add(new Robot(this, robotX[i], robotY[i], 2600));
+                    spawnBosses.add(new Robot(this, robotX[i], robotY[i], scaleBossHp(2600)));
                 }
 
                 int boomCount = playerCount >= 3 ? 3 : 2;
                 short[] boomX = {545, 545, 810};
                 short[] boomY = {435, 295, 435};
                 for (int i = 0; i < boomCount; i++) {
-                    spawnBosses.add(new BigBoom(this, boomX[i], boomY[i], 1100));
+                    spawnBosses.add(new BigBoom(this, boomX[i], boomY[i], scaleBossHp(1100)));
                 }
             }
 
@@ -1393,20 +1439,20 @@ public class FightManager implements IFightManager {
                 short[] rsX = {700, 875, 900};
                 short[] rsY = {174, 306, 434};
                 for (int i = 0; i < robotSpiderCount; i++) {
-                    spawnBosses.add(new RobotSpider(this, rsX[i], rsY[i], 1400));
+                    spawnBosses.add(new RobotSpider(this, rsX[i], rsY[i], scaleBossHp(1400)));
                 }
 
                 short[] vsX = {526, 536};
                 short[] vsY = {290, 434};
                 for (int i = 0; i < vsX.length; i++) {
-                    spawnBosses.add(new VenomousSpider(this, vsX[i], vsY[i], 1600));
+                    spawnBosses.add(new VenomousSpider(this, vsX[i], vsY[i], scaleBossHp(1600)));
                 }
 
                 int boomCount = playerCount >= 4 ? 2 : 1;
                 short[] bX = {805, 460};
                 short[] bY = {434, 434};
                 for (int i = 0; i < boomCount; i++) {
-                    spawnBosses.add(new BigBoom(this, bX[i], bY[i], 1200));
+                    spawnBosses.add(new BigBoom(this, bX[i], bY[i], scaleBossHp(1200)));
                 }
             }
         }
@@ -1819,17 +1865,17 @@ public class FightManager implements IFightManager {
             short[] ufoX = {640, 860};
             short[] ufoY = {90, 70};
             for (int i = 0; i < count; i++) {
-                waveBosses.add(new Robot(this, robotX[i], robotY[i], 2400));
-                waveBosses.add(new UFO(this, ufoX[i], ufoY[i], 1600));
+                waveBosses.add(new Robot(this, robotX[i], robotY[i], scaleBossHp(2400)));
+                waveBosses.add(new UFO(this, ufoX[i], ufoY[i], scaleBossHp(1600)));
             }
             sendWaveAnnouncement("Pháo đài băng - Đợt 2/3: Robot và UFO xuất hiện!");
         } else if (bossWave == 3) {
-            waveBosses.add(new TRex(this, (short) 660, (short) 410, 5500));
+            waveBosses.add(new TRex(this, (short) 660, (short) 410, scaleBossHp(5500)));
             int ghostCount = playerCount >= 4 ? 3 : 2;
             short[] ghostX = {600, 780, 480};
             short[] ghostY = {80, 60, 50};
             for (int i = 0; i < ghostCount; i++) {
-                waveBosses.add(new Ghost(this, ghostX[i], ghostY[i], 1200));
+                waveBosses.add(new Ghost(this, ghostX[i], ghostY[i], scaleBossHp(1200)));
             }
             sendWaveAnnouncement("Pháo đài băng - Đợt 3/3 (Trùm cuối): T-Rex Máy và Ma Băng xuất hiện!");
         }
@@ -1887,7 +1933,7 @@ public class FightManager implements IFightManager {
         }
         short spawnX = (short) RandomUtil.nextInt(450, 900);
         short spawnY = (short) RandomUtil.nextInt(40, 120);
-        spawnBosses(List.of(new Ghost(this, spawnX, spawnY, 1100)));
+        spawnBosses(List.of(new Ghost(this, spawnX, spawnY, scaleBossHp(1100))));
         sendWaveAnnouncement("Đảo nguyền rủa: T-Rex triệu hồi 1 Ma hộ vệ!");
     }
 
