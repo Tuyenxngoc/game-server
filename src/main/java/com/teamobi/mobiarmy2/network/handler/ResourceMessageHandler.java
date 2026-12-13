@@ -14,22 +14,22 @@ import java.io.IOException;
 public class ResourceMessageHandler extends BaseMessageHandler {
     private final ServerConfig serverConfig;
 
-    public ResourceMessageHandler(Session session, ServerConfig serverConfig) {
-        super(session);
+    public ResourceMessageHandler(ServerConfig serverConfig) {
+        super();
         this.serverConfig = serverConfig;
     }
 
-    public void getMoreGame() throws IOException {
+    public void getMoreGame(Session session) throws IOException {
         Message ms = new Message(Cmd.MORE_GAME);
         DataOutputStream ds = ms.writer();
         ds.writeUTF(serverConfig.getDownloadTitle());
         ds.writeUTF(serverConfig.getDownloadInfo());
         ds.writeUTF(serverConfig.getDownloadUrl());
         ds.flush();
-        sendMessage(ms);
+        sendMessage(session, ms);
     }
 
-    public void getBigImage(Message ms) throws IOException {
+    public void getBigImage(Session session, Message ms) throws IOException {
         int id = ms.reader().readUnsignedByte();
         ms = new Message(Cmd.GET_BIG_IMAGE);
         DataOutputStream ds = ms.writer();
@@ -42,10 +42,10 @@ public class ResourceMessageHandler extends BaseMessageHandler {
             ds.writeShort(0);
         }
         ds.flush();
-        sendMessage(ms);
+        sendMessage(session, ms);
     }
 
-    public void getMaterialIconMessage(Message ms) throws IOException {
+    public void getMaterialIconMessage(Session session, Message ms) throws IOException {
         DataInputStream dis = ms.reader();
         byte typeIcon = dis.readByte();
         int iconId = dis.readUnsignedByte();
@@ -74,10 +74,10 @@ public class ResourceMessageHandler extends BaseMessageHandler {
             ds.writeByte(indexIcon);
         }
         ds.flush();
-        sendMessage(ms);
+        sendMessage(session, ms);
     }
 
-    public void getFilePack(Message ms) throws IOException {
+    public void getFilePack(Session session, Message ms) throws IOException {
         DataInputStream dis = ms.reader();
         byte type = dis.readByte();
         byte version = dis.readByte();
@@ -97,7 +97,7 @@ public class ResourceMessageHandler extends BaseMessageHandler {
                     ds.write(ab);
                 }
                 ds.flush();
-                sendMessage(ms);
+                sendMessage(session, ms);
             }
 
             case 2 -> {
@@ -114,7 +114,7 @@ public class ResourceMessageHandler extends BaseMessageHandler {
                     ds.write(ab);
                 }
                 ds.flush();
-                sendMessage(ms);
+                sendMessage(session, ms);
             }
             case 3 -> {
                 ms = new Message(Cmd.GET_FILEPACK);
@@ -130,7 +130,7 @@ public class ResourceMessageHandler extends BaseMessageHandler {
                     ds.write(ab);
                 }
                 ds.flush();
-                sendMessage(ms);
+                sendMessage(session, ms);
             }
             case 4 -> {
                 ms = new Message(Cmd.GET_FILEPACK);
@@ -146,7 +146,7 @@ public class ResourceMessageHandler extends BaseMessageHandler {
                     ds.write(ab);
                 }
                 ds.flush();
-                sendMessage(ms);
+                sendMessage(session, ms);
             }
             case 5 -> {
                 ms = new Message(Cmd.GET_FILEPACK);
@@ -162,11 +162,11 @@ public class ResourceMessageHandler extends BaseMessageHandler {
                     ds.write(ab);
                 }
                 ds.flush();
-                sendMessage(ms);
+                sendMessage(session, ms);
             }
             case 6 -> {
-                us().sendCharacterInfo();
-                us().sendInventoryInfo();
+                us(session).sendCharacterInfo();
+                us(session).sendInventoryInfo();
             }
         }
     }

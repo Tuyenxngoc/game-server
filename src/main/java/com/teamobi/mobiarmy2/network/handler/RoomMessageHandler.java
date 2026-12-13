@@ -15,16 +15,15 @@ import java.io.IOException;
 
 public class RoomMessageHandler extends BaseMessageHandler {
     private static final int REJOIN_COOLDOWN_MS = 3000;
-    private long timeSinceLeftRoom;
 
     private final RoomManager roomManager;
 
-    public RoomMessageHandler(Session session, RoomManager roomManager) {
-        super(session);
+    public RoomMessageHandler(RoomManager roomManager) {
+        super();
         this.roomManager = roomManager;
     }
 
-    public void sendRoomName() throws IOException {
+    public void sendRoomName(Session session) throws IOException {
         String[] names = RoomManager.BOSS_ROOM_NAME;
         int startMapBoss = roomManager.getStartMapBoss();
         Message ms = new Message(Cmd.CHANGE_ROOM_NAME);
@@ -36,11 +35,11 @@ public class RoomMessageHandler extends BaseMessageHandler {
             ds.writeByte(5);
         }
         ds.flush();
-        sendMessage(ms);
+        sendMessage(session, ms);
     }
 
-    public void handleSendRoomList() throws IOException {
-        if (us().isNotWaiting()) {
+    public void handleSendRoomList(Session session) throws IOException {
+        if (us(session).isNotWaiting()) {
             return;
         }
         Message ms = new Message(Cmd.ROOM_LIST);
@@ -52,11 +51,11 @@ public class RoomMessageHandler extends BaseMessageHandler {
             ds.writeByte(room.getType());
         }
         ds.flush();
-        sendMessage(ms);
+        sendMessage(session, ms);
     }
 
-    public void handleEnteringRoom(Message ms) throws IOException {
-        if (us().isNotWaiting()) {
+    public void handleEnteringRoom(Session session, Message ms) throws IOException {
+        if (us(session).isNotWaiting()) {
             return;
         }
         Room[] rooms = roomManager.getRooms();
@@ -65,8 +64,8 @@ public class RoomMessageHandler extends BaseMessageHandler {
             return;
         }
         Room room = rooms[roomNumber];
-        if (room.getType() == 6 && !us().hasClan()) {
-            messageSender.sendServerMessage(us(), GameString.NO_CLAN_MEMBERSHIP);
+        if (room.getType() == 6 && !us(session).hasClan()) {
+            messageSender.sendServerMessage(us(session), GameString.NO_CLAN_MEMBERSHIP);
             return;
         }
         ms = new Message(Cmd.BOARD_LIST);
@@ -86,17 +85,17 @@ public class RoomMessageHandler extends BaseMessageHandler {
             ds.writeByte(fightWait.getRoom().getIconType());
         }
         ds.flush();
-        sendMessage(ms);
+        sendMessage(session, ms);
     }
 
-    public void handleJoinBoard(Message ms) throws IOException {
-        if (us().isNotWaiting()) {
+    public void handleJoinBoard(Session session, Message ms) throws IOException {
+        if (us(session).isNotWaiting()) {
             return;
         }
 
-        long timeRemaining = REJOIN_COOLDOWN_MS - (System.currentTimeMillis() - timeSinceLeftRoom);
+        long timeRemaining = REJOIN_COOLDOWN_MS - (System.currentTimeMillis() - session.getTimeSinceLeftRoom());
         if (timeRemaining > 0) {
-            messageSender.sendServerMessage(us(), GameString.createJoinAreaErrorMessage((int) (timeRemaining / 1000) + 1));
+            messageSender.sendServerMessage(us(session), GameString.createJoinAreaErrorMessage((int) (timeRemaining / 1000) + 1));
             return;
         }
 
@@ -114,36 +113,36 @@ public class RoomMessageHandler extends BaseMessageHandler {
         }
         FightWait fightWait = fightWaits[areaNumber];
         if (fightWait.isPassSet() && !fightWait.getPassword().equals(password)) {
-            messageSender.sendServerMessage(us(), GameString.AREA_INCORRECT_PASSWORD);
+            messageSender.sendServerMessage(us(session), GameString.AREA_INCORRECT_PASSWORD);
             return;
         }
-        fightWait.addUser(us());
+        fightWait.addUser(us(session));
     }
 
-    public void handleLeaveBoard() {
-        FightWait fightWait = fw();
-        if ((us().getState() != UserState.WAIT_FIGHT && us().getState() != UserState.FIGHTING) || fightWait == null) {
+    public void handleLeaveBoard(Session session) {
+        FightWait fightWait = fw(session);
+        if ((us(session).getState() != UserState.WAIT_FIGHT && us(session).getState() != UserState.FIGHTING) || fightWait == null) {
             return;
         }
-        fightWait.leaveTeam(us().getUserId());
+        fightWait.leaveTeam(us(session).getUserId());
 
-        timeSinceLeftRoom = System.currentTimeMillis();
+        session.setTimeSinceLeftRoom(System.currentTimeMillis());
     }
 
-    public void handleJoinAnyBoard(Message ms) throws IOException {
-        if (us().isNotWaiting()) {
+    public void handleJoinAnyBoard(Session session, Message ms) throws IOException {
+        if (us(session).isNotWaiting()) {
             return;
         }
 
         int type = ms.reader().readByte();
 
-        FightWait fightWait = roomManager.findRandomFightWait(type, us().getXu());
+        FightWait fightWait = roomManager.findRandomFightWait(type, us(session).getXu());
 
         if (fightWait == null) {
-            messageSender.sendMoneyErrorMessage(us(), GameString.AREA_NOT_FOUND);
+            messageSender.sendMoneyErrorMessage(us(session), GameString.AREA_NOT_FOUND);
         } else {
-            fightWait.sendInfo(us());
-            fightWait.addUser(us());
+            fightWait.sendInfo(us(session));
+            fightWait.addUser(us(session));
         }
     }
 }

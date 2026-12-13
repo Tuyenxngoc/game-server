@@ -310,8 +310,8 @@ public class FightManager implements IFightManager {
         fightLoop.submit(wrap(this::refreshFightManager));
     }
 
-    public void leaveGame(int userId) {
-        fightLoop.submit(wrap(() -> {
+    public Future<?> leaveGame(int userId) {
+        return fightLoop.submit(wrap(() -> {
             if (!phase.isInMatch()) {
                 return;
             }

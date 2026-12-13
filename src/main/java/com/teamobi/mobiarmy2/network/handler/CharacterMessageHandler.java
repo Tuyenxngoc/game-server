@@ -9,29 +9,29 @@ import java.io.DataOutputStream;
 import java.io.IOException;
 
 public class CharacterMessageHandler extends BaseMessageHandler {
-    public CharacterMessageHandler(Session session) {
-        super(session);
+    public CharacterMessageHandler() {
+        super();
     }
 
-    public void handleChoseCharacter(Message ms) throws IOException {
+    public void handleChoseCharacter(Session session, Message ms) throws IOException {
         byte characterId = ms.reader().readByte();
-        if (characterId >= CharacterManager.CHARACTERS.size() || characterId < 0 || !us().getOwnedCharacters()[characterId]) {
+        if (characterId >= CharacterManager.CHARACTERS.size() || characterId < 0 || !us(session).getOwnedCharacters()[characterId]) {
             return;
         }
-        us().setActiveCharacterId(characterId);
+        us(session).setActiveCharacterId(characterId);
 
         ms = new Message(Cmd.CHOOSE_GUN);
         DataOutputStream ds = ms.writer();
-        ds.writeInt(us().getUserId());
+        ds.writeInt(us(session).getUserId());
         ds.writeByte(characterId);
         ds.flush();
-        sendMessage(ms);
+        sendMessage(session, ms);
 
-        us().sendCharacterInfo();
-        us().sendEquipInfo();
+        us(session).sendCharacterInfo();
+        us(session).sendEquipInfo();
     }
 
-    public void handleAddPoints(Message ms) throws IOException {
+    public void handleAddPoints(Session session, Message ms) throws IOException {
         short[] points = new short[5];
         int totalPoints = 0;
         for (int i = 0; i < points.length; i++) {
@@ -41,14 +41,14 @@ public class CharacterMessageHandler extends BaseMessageHandler {
             }
             totalPoints += points[i];
         }
-        if (totalPoints <= us().getCurrentPoint()) {
-            us().updatePoints(points, totalPoints);
+        if (totalPoints <= us(session).getCurrentPoint()) {
+            us(session).updatePoints(points, totalPoints);
         }
 
-        us().sendCharacterInfo();
+        us(session).sendCharacterInfo();
     }
 
-    public void handleGetCharacterInfo() {
-        us().sendCharacterInfo();
+    public void handleGetCharacterInfo(Session session) {
+        us(session).sendCharacterInfo();
     }
 }

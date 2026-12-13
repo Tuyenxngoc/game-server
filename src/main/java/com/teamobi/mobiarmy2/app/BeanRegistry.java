@@ -3,7 +3,9 @@ package com.teamobi.mobiarmy2.app;
 import com.teamobi.mobiarmy2.config.HikariCPConfig;
 import com.teamobi.mobiarmy2.config.ServerConfig;
 import com.teamobi.mobiarmy2.dao.*;
+import com.teamobi.mobiarmy2.network.MessageRouter;
 import com.teamobi.mobiarmy2.network.MessageSender;
+import com.teamobi.mobiarmy2.network.handler.*;
 import com.teamobi.mobiarmy2.server.DailyMissionManager;
 import com.teamobi.mobiarmy2.server.ExchangeLimitManager;
 import com.teamobi.mobiarmy2.server.HikariCPManager;
@@ -86,5 +88,76 @@ public class BeanRegistry {
         context.registerBean(MaintenanceService.class, new MaintenanceService(
                 context.getBean(ServerManager.class),
                 context.getBean(MessageSender.class)));
+
+        // Stateless singleton message handlers & router
+        AuthMessageHandler authMessageHandler = new AuthMessageHandler(
+                context.getBean(LoginRateLimiterService.class),
+                context.getBean(UserDAO.class),
+                context.getBean(AccountDAO.class),
+                context.getBean(UserCharacterDAO.class),
+                context.getBean(ServerConfig.class),
+                context.getBean(ServerManager.class),
+                context.getBean(HikariCPManager.class),
+                context.getBean(UserPersistenceService.class));
+        ClanMessageHandler clanMessageHandler = new ClanMessageHandler(context.getBean(ClanService.class));
+        FriendMessageHandler friendMessageHandler = new FriendMessageHandler(
+                context.getBean(UserDAO.class),
+                context.getBean(ServerManager.class));
+        ShopMessageHandler shopMessageHandler = new ShopMessageHandler(
+                context.getBean(UserCharacterDAO.class),
+                context.getBean(HikariCPManager.class),
+                context.getBean(UserPersistenceService.class));
+        ResourceMessageHandler resourceMessageHandler = new ResourceMessageHandler(context.getBean(ServerConfig.class));
+        MissionMessageHandler missionMessageHandler = new MissionMessageHandler();
+        FormulaMessageHandler formulaMessageHandler = new FormulaMessageHandler();
+        RoomMessageHandler roomMessageHandler = new RoomMessageHandler(context.getBean(RoomManager.class));
+        FightWaitMessageHandler fightWaitMessageHandler = new FightWaitMessageHandler(
+                context.getBean(UserDAO.class),
+                context.getBean(ServerManager.class));
+        FightManagerMessageHandler fightManagerMessageHandler = new FightManagerMessageHandler(context.getBean(ServerManager.class));
+        InventoryMessageHandler inventoryMessageHandler = new InventoryMessageHandler(
+                context.getBean(ServerConfig.class),
+                context.getBean(ExchangeLimitManager.class));
+        LeaderboardMessageHandler leaderboardMessageHandler = new LeaderboardMessageHandler(context.getBean(LeaderboardService.class));
+        SpinMessageHandler spinMessageHandler = new SpinMessageHandler();
+        PaymentMessageHandler paymentMessageHandler = new PaymentMessageHandler(
+                context.getBean(GiftCodeDAO.class),
+                context.getBean(UserGiftCodeDAO.class),
+                context.getBean(HikariCPManager.class),
+                context.getBean(UserPersistenceService.class));
+        CharacterMessageHandler characterMessageHandler = new CharacterMessageHandler();
+
+        context.registerBean(AuthMessageHandler.class, authMessageHandler);
+        context.registerBean(ClanMessageHandler.class, clanMessageHandler);
+        context.registerBean(FriendMessageHandler.class, friendMessageHandler);
+        context.registerBean(ShopMessageHandler.class, shopMessageHandler);
+        context.registerBean(ResourceMessageHandler.class, resourceMessageHandler);
+        context.registerBean(MissionMessageHandler.class, missionMessageHandler);
+        context.registerBean(FormulaMessageHandler.class, formulaMessageHandler);
+        context.registerBean(RoomMessageHandler.class, roomMessageHandler);
+        context.registerBean(FightWaitMessageHandler.class, fightWaitMessageHandler);
+        context.registerBean(FightManagerMessageHandler.class, fightManagerMessageHandler);
+        context.registerBean(InventoryMessageHandler.class, inventoryMessageHandler);
+        context.registerBean(LeaderboardMessageHandler.class, leaderboardMessageHandler);
+        context.registerBean(SpinMessageHandler.class, spinMessageHandler);
+        context.registerBean(PaymentMessageHandler.class, paymentMessageHandler);
+        context.registerBean(CharacterMessageHandler.class, characterMessageHandler);
+
+        context.registerBean(MessageRouter.class, new MessageRouter(
+                authMessageHandler,
+                clanMessageHandler,
+                friendMessageHandler,
+                shopMessageHandler,
+                resourceMessageHandler,
+                missionMessageHandler,
+                formulaMessageHandler,
+                roomMessageHandler,
+                fightWaitMessageHandler,
+                fightManagerMessageHandler,
+                inventoryMessageHandler,
+                leaderboardMessageHandler,
+                spinMessageHandler,
+                paymentMessageHandler,
+                characterMessageHandler));
     }
 }

@@ -19,42 +19,42 @@ import java.util.List;
 import java.util.Map;
 
 public class MissionMessageHandler extends BaseMessageHandler {
-    public MissionMessageHandler(Session session) {
-        super(session);
+    public MissionMessageHandler() {
+        super();
     }
 
-    MissionMessageHandler(Session session, MessageSender messageSender) {
-        super(session, messageSender);
+    MissionMessageHandler(MessageSender messageSender) {
+        super(messageSender);
     }
 
     protected LocalDate today() {
         return LocalDate.now();
     }
 
-    public void handleGetMissions(Message ms) throws IOException {
-        if (us() == null || us().isNotWaiting()) {
+    public void handleGetMissions(Session session, Message ms) throws IOException {
+        if (us(session) == null || us(session).isNotWaiting()) {
             return;
         }
         byte action = ms.reader().readByte();
         if (action == 0) {
-            sendMissionInfo();
+            sendMissionInfo(session);
         } else if (action == 1) {
             byte missionId = ms.reader().readByte();
-            missionComplete(missionId);
+            missionComplete(session, missionId);
         }
     }
 
-    private void missionComplete(byte missionId) throws IOException {
+    private void missionComplete(Session session, byte missionId) throws IOException {
         String message;
         if (missionId < 0) {
             DailyMission dailyMission = DailyMissionManager.getMissionByProtocolId(missionId);
-            User.MissionClaimResult claimResult = us().claimDailyMission(missionId, today());
+            User.MissionClaimResult claimResult = us(session).claimDailyMission(missionId, today());
             switch (claimResult) {
                 case NOT_FOUND -> message = GameString.MISSION_NOT_FOUND;
                 case NOT_COMPLETED -> message = GameString.MISSION_NOT_COMPLETED;
                 case ALREADY_COMPLETED -> message = GameString.MISSION_COMPLETED;
                 case SUCCESS -> {
-                    sendMissionInfo();
+                    sendMissionInfo(session);
                     message = GameString.createMissionCompleteMessage(
                             dailyMission != null ? dailyMission.getReward() : "");
                 }
@@ -62,23 +62,23 @@ public class MissionMessageHandler extends BaseMessageHandler {
             }
         } else {
             Mission mission = MissionManager.getMissionById(missionId);
-            User.MissionClaimResult claimResult = us().claimMission(mission);
+            User.MissionClaimResult claimResult = us(session).claimMission(mission);
             switch (claimResult) {
                 case NOT_FOUND -> message = GameString.MISSION_NOT_FOUND;
                 case NOT_COMPLETED -> message = GameString.MISSION_NOT_COMPLETED;
                 case ALREADY_COMPLETED -> message = GameString.MISSION_COMPLETED;
                 case SUCCESS -> {
-                    sendMissionInfo();
+                    sendMissionInfo(session);
                     message = GameString.createMissionCompleteMessage(mission.getReward());
                 }
                 default -> message = GameString.MISSION_NOT_FOUND;
             }
         }
-        messageSender.sendMoneyErrorMessage(us(), message);
+        messageSender.sendMoneyErrorMessage(us(session), message);
     }
 
-    private void sendMissionInfo() throws IOException {
-        User user = us();
+    private void sendMissionInfo(Session session) throws IOException {
+        User user = us(session);
         LocalDate currentDate = today();
         Message ms = new Message(Cmd.MISSISON);
         DataOutputStream ds = ms.writer();
@@ -131,6 +131,6 @@ public class MissionMessageHandler extends BaseMessageHandler {
             }
         }
         ds.flush();
-        sendMessage(ms);
+        sendMessage(session, ms);
     }
 }

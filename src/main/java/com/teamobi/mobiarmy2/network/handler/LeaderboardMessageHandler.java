@@ -14,12 +14,12 @@ import java.util.List;
 public class LeaderboardMessageHandler extends BaseMessageHandler {
     private final LeaderboardService leaderboardService;
 
-    public LeaderboardMessageHandler(Session session, LeaderboardService leaderboardService) {
-        super(session);
+    public LeaderboardMessageHandler(LeaderboardService leaderboardService) {
+        super();
         this.leaderboardService = leaderboardService;
     }
 
-    public void viewLeaderboard(Message ms) throws IOException {
+    public void viewLeaderboard(Session session, Message ms) throws IOException {
         DataInputStream dis = ms.reader();
         byte type = dis.readByte();
         byte page = dis.readByte();
@@ -65,6 +65,6 @@ public class LeaderboardMessageHandler extends BaseMessageHandler {
             }
         }
         ds.flush();
-        sendMessage(ms);
+        sendMessage(session, ms);
     }
 }

@@ -24,13 +24,13 @@ public class FriendMessageHandler extends BaseMessageHandler {
     private final UserDAO userDAO;
     private final ServerManager serverManager;
 
-    public FriendMessageHandler(Session session, UserDAO userDAO, ServerManager serverManager) {
-        super(session);
+    public FriendMessageHandler(UserDAO userDAO, ServerManager serverManager) {
+        super();
         this.userDAO = userDAO;
         this.serverManager = serverManager;
     }
 
-    public void handleSendMessage(Message ms) throws IOException {
+    public void handleSendMessage(Session session, Message ms) throws IOException {
         DataInputStream dis = ms.reader();
         int userId = dis.readInt();
         String content = dis.readUTF().trim();
@@ -45,28 +45,28 @@ public class FriendMessageHandler extends BaseMessageHandler {
 
         //Neu la nguoi dua tin -> chat The gioi
         if (userId == 2) {
-            if (us().getXu() < PRICE_CHAT_SERVER) {
-                messageSender.sendServerMessage(us(), GameString.INSUFFICIENT_FUNDS);
+            if (us(session).getXu() < PRICE_CHAT_SERVER) {
+                messageSender.sendServerMessage(us(session), GameString.INSUFFICIENT_FUNDS);
                 return;
             }
-            us().updateXu(-PRICE_CHAT_SERVER);
-            messageSender.sendServerInfo(us(), GameString.createMessageFromSender(us().getUsername(), content), true);
+            us(session).updateXu(-PRICE_CHAT_SERVER);
+            messageSender.sendServerInfo(us(session), GameString.createMessageFromSender(us(session).getUsername(), content), true);
             return;
         }
 
         User receiver = serverManager.getUserByUserId(userId);
         if (receiver == null) {
-            messageSender.sendServerMessage(us(), GameString.INVITE_OFFLINE);
+            messageSender.sendServerMessage(us(session), GameString.INVITE_OFFLINE);
             return;
         }
-        messageSender.sendMessageToUser(false, us(), content, receiver);
+        messageSender.sendMessageToUser(false, us(session), content, receiver);
     }
 
-    public void handleViewFriendList() throws IOException {
+    public void handleViewFriendList(Session session) throws IOException {
         Message ms = new Message(Cmd.FRIENDLIST);
         DataOutputStream ds = ms.writer();
-        if (!us().getFriends().isEmpty()) {
-            List<FriendDTO> friends = userDAO.getFriendsList(us().getUserId(), us().getFriends());
+        if (!us(session).getFriends().isEmpty()) {
+            List<FriendDTO> friends = userDAO.getFriendsList(us(session).getUserId(), us(session).getFriends());
             for (FriendDTO friend : friends) {
                 ds.writeInt(friend.getUserId());
                 ds.writeUTF(friend.getName());
@@ -82,66 +82,53 @@ public class FriendMessageHandler extends BaseMessageHandler {
             }
         }
         ds.flush();
-        sendMessage(ms);
+        sendMessage(session, ms);
     }
 
-    public void handleAddFriend(Message ms) throws IOException {
-        Set<Integer> friends = us().getFriends();
+    public void handleAddFriend(Session session, Message ms) throws IOException {
         try {
             int id = ms.reader().readInt();
-
-            // Kiểm tra số lượng bạn bè đã đạt giới hạn
-            if (friends.size() >= GameConstants.MAX_FRIENDS) {
-                sendAddFriendMessage(2);
-                return;
-            }
-
-            // Kiểm tra nếu bạn bè đã tồn tại
-            if (!friends.add(id)) {
-                sendAddFriendMessage(1);
-                return;
-            }
-
-            sendAddFriendMessage(0);
+            int status = us(session).addFriend(id, GameConstants.MAX_FRIENDS);
+            sendAddFriendMessage(session, status);
         } catch (IOException e) {
-            sendAddFriendMessage(1);
+            sendAddFriendMessage(session, 1);
         }
     }
 
-    private void sendAddFriendMessage(int status) throws IOException {
+    private void sendAddFriendMessage(Session session, int status) throws IOException {
         Message ms = new Message(Cmd.ADD_FRIEND_RESULT);
         DataOutputStream ds = ms.writer();
         ds.writeByte(status);
         ds.flush();
-        sendMessage(ms);
+        sendMessage(session, ms);
     }
 
-    public void handleRemoveFriend(Message ms) throws IOException {
+    public void handleRemoveFriend(Session session, Message ms) throws IOException {
         try {
-            Integer id = ms.reader().readInt();
-            us().getFriends().remove(id);
-            sendDeleteFriendMessage(0);
+            int id = ms.reader().readInt();
+            us(session).removeFriend(id);
+            sendDeleteFriendMessage(session, 0);
         } catch (IOException e) {
-            sendDeleteFriendMessage(1);
+            sendDeleteFriendMessage(session, 1);
         }
     }
 
-    private void sendDeleteFriendMessage(int status) throws IOException {
+    private void sendDeleteFriendMessage(Session session, int status) throws IOException {
         Message ms = new Message(Cmd.DELETE_FRIEND_RESULT);
         DataOutputStream ds = ms.writer();
         ds.writeByte(status);
         ds.flush();
-        sendMessage(ms);
+        sendMessage(session, ms);
     }
 
-    public void handleFindPlayer(Message ms) throws IOException {
+    public void handleFindPlayer(Session session, Message ms) throws IOException {
         String username = ms.reader().readUTF().trim();
         if (username.isEmpty()) {
-            messageSender.sendServerMessage(us(), GameString.FRIEND_ADD_MISSING_NAME);
+            messageSender.sendServerMessage(us(session), GameString.FRIEND_ADD_MISSING_NAME);
             return;
         }
         if (Utils.isAlphanumeric(username)) {
-            messageSender.sendServerMessage(us(), GameString.FRIEND_ADD_INVALID_NAME);
+            messageSender.sendServerMessage(us(session), GameString.FRIEND_ADD_INVALID_NAME);
             return;
         }
         Optional<Integer> foundUserId = userDAO.findUserIdByUsername(username);
@@ -152,6 +139,6 @@ public class FriendMessageHandler extends BaseMessageHandler {
             ds.writeUTF(username);
         }
         ds.flush();
-        sendMessage(ms);
+        sendMessage(session, ms);
     }
 }

@@ -31,6 +31,8 @@ import java.io.IOException;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 @Slf4j
 public class AuthMessageHandler extends BaseMessageHandler {
@@ -45,8 +47,7 @@ public class AuthMessageHandler extends BaseMessageHandler {
     private final HikariCPManager hikariCPManager;
     private final UserPersistenceService userPersistenceService;
 
-    public AuthMessageHandler(Session session,
-                              LoginRateLimiterService loginRateLimiterService,
+    public AuthMessageHandler(LoginRateLimiterService loginRateLimiterService,
                               UserDAO userDAO,
                               AccountDAO accountDAO,
                               UserCharacterDAO userCharacterDAO,
@@ -54,7 +55,7 @@ public class AuthMessageHandler extends BaseMessageHandler {
                               ServerManager serverManager,
                               HikariCPManager hikariCPManager,
                               UserPersistenceService userPersistenceService) {
-        super(session);
+        super();
         this.loginRateLimiterService = loginRateLimiterService;
         this.userDAO = userDAO;
         this.accountDAO = accountDAO;
@@ -65,19 +66,31 @@ public class AuthMessageHandler extends BaseMessageHandler {
         this.userPersistenceService = userPersistenceService;
     }
 
-    public void handleLogout() {
+    public void handleLogout(Session session) {
         session.closeChannel();
     }
 
-    public void handleUserLogoutCleanup() {
-        User user = us();
+    public void handleUserLogoutCleanup(Session session) {
+        User user = us(session);
         if (user == null) {
             return;
         }
         try {
             if (user.getState() == UserState.FIGHTING || user.getState() == UserState.WAIT_FIGHT) {
-                if (user.getFightWait() != null) {
-                    user.getFightWait().leaveTeam(user.getUserId());
+                var fightWait = user.getFightWait();
+                if (fightWait != null) {
+                    Future<?> leaveFuture = fightWait.leaveTeam(user.getUserId());
+                    if (leaveFuture != null) {
+                        try {
+                            // Đợi fightLoop hoàn tất leaveGame (trừ cup/tách user) ngoài lock FightWait trước khi lưu DB
+                            leaveFuture.get(3, TimeUnit.SECONDS);
+                        } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                        } catch (Exception e) {
+                            log.warn("Timed out or failed waiting for fight leaveGame on logout for user {}: {}",
+                                    user.getUserId(), e.getMessage());
+                        }
+                    }
                 }
             }
 
@@ -97,30 +110,30 @@ public class AuthMessageHandler extends BaseMessageHandler {
         }
     }
 
-    public void sendMessageLoginFail(String message) {
+    public void sendMessageLoginFail(Session session, String message) {
         try {
             Message ms = new Message(Cmd.LOGIN_FAIL);
             DataOutputStream ds = ms.writer();
             ds.writeUTF(message);
             ds.flush();
-            sendMessage(ms);
+            sendMessage(session, ms);
         } catch (IOException e) {
             e.printStackTrace();
         }
     }
 
-    public void handleLogin(Message ms) throws IOException {
-        if (us() != null && us().isLogged()) {
+    public void handleLogin(Session session, Message ms) throws IOException {
+        if (us(session) != null && us(session).isLogged()) {
             return;
         }
 
         if (serverManager.isMaintenanceMode()) {
-            sendMessageLoginFail(GameString.MAINTENANCE_MODE);
+            sendMessageLoginFail(session, GameString.MAINTENANCE_MODE);
             return;
         }
 
         if (serverManager.getUserCount() >= serverConfig.getMaxClients()) {
-            sendMessageLoginFail(GameString.SERVER_FULL);
+            sendMessageLoginFail(session, GameString.SERVER_FULL);
             return;
         }
 
@@ -130,28 +143,28 @@ public class AuthMessageHandler extends BaseMessageHandler {
         String version = dis.readUTF().trim();
 
         if (Utils.isAlphanumeric(username) || Utils.isAlphanumeric(password)) {
-            sendMessageLoginFail(GameString.INVALID_ACCOUNT_PASSWORD);
+            sendMessageLoginFail(session, GameString.INVALID_ACCOUNT_PASSWORD);
             return;
         }
 
         //Kiểm tra thời gian đăng xuất gần nhất
         long remainingTime = loginRateLimiterService.getRemainingLoginTime(username);
         if (remainingTime > 0) {
-            sendMessageLoginFail(GameString.createLoginCooldownMessage(remainingTime));
+            sendMessageLoginFail(session, GameString.createLoginCooldownMessage(remainingTime));
             return;
         }
 
         AccountDTO accountDTO = accountDAO.findByUsernameAndPassword(username, password);
         if (accountDTO == null) {
-            sendMessageLoginFail(GameString.LOGIN_FAILED);
+            sendMessageLoginFail(session, GameString.LOGIN_FAILED);
             return;
         }
         if (accountDTO.getStatus().equals(AccountStatus.LOCKED)) {
-            sendMessageLoginFail(GameString.ACCOUNT_LOCKED);
+            sendMessageLoginFail(session, GameString.ACCOUNT_LOCKED);
             return;
         }
         if (!accountDTO.getStatus().equals(AccountStatus.ACTIVE)) {
-            sendMessageLoginFail(GameString.ACCOUNT_INACTIVE);
+            sendMessageLoginFail(session, GameString.ACCOUNT_INACTIVE);
             return;
         }
 
@@ -162,26 +175,25 @@ public class AuthMessageHandler extends BaseMessageHandler {
         // Đặt người dùng vào session
         session.setUser(user);
         session.setVersion(version);
-        session.registerHandlers();
 
-        UserDTO userDTO = userDAO.findByAccountId(us().getAccountId());
+        UserDTO userDTO = userDAO.findByAccountId(us(session).getAccountId());
         if (userDTO == null) {
             // Tạo mới người dùng và nhân vật mặc định
             boolean success = hikariCPManager.transaction(connection -> {
-                int userId = userDAO.create(connection, us().getAccountId(), 1000, 0);
+                int userId = userDAO.create(connection, us(session).getAccountId(), 1000, 0);
                 userCharacterDAO.create(connection, userId, CharacterManager.CHARACTERS.get(0).getId());
                 userCharacterDAO.create(connection, userId, CharacterManager.CHARACTERS.get(1).getId());
                 userCharacterDAO.create(connection, userId, CharacterManager.CHARACTERS.get(2).getId());
             });
 
             if (!success) {
-                sendMessageLoginFail(GameString.LOGIN_FAILED);
+                sendMessageLoginFail(session, GameString.LOGIN_FAILED);
                 return;
             }
 
-            userDTO = userDAO.findByAccountId(us().getAccountId());
+            userDTO = userDAO.findByAccountId(us(session).getAccountId());
             if (userDTO == null) {
-                sendMessageLoginFail(GameString.LOGIN_FAILED);
+                sendMessageLoginFail(session, GameString.LOGIN_FAILED);
                 return;
             }
         }
@@ -196,26 +208,26 @@ public class AuthMessageHandler extends BaseMessageHandler {
                 existingSession.closeChannel();
             }
 
-            sendMessageLoginFail(GameString.LOGIN_ANOTHER_DEVICE);
+            sendMessageLoginFail(session, GameString.LOGIN_ANOTHER_DEVICE);
             return;
         }
 
         boolean loginCompleted = false;
         try {
             //Dữ liệu tài khoản
-            updateUserFromDTO(userDTO);
+            updateUserFromDTO(session, userDTO);
 
             //Dữ liệu nhân vật
-            List<UserCharacterDTO> userCharacterDTOS = userCharacterDAO.findAllByUserId(us().getUserId());
+            List<UserCharacterDTO> userCharacterDTOS = userCharacterDAO.findAllByUserId(us(session).getUserId());
             if (userCharacterDTOS.isEmpty()) {
-                sendMessageLoginFail(GameString.LOGIN_FAILED);
+                sendMessageLoginFail(session, GameString.LOGIN_FAILED);
                 return;
             }
-            updateUserCharacters(userCharacterDTOS);
+            updateUserCharacters(session, userCharacterDTOS);
 
-            us().setUsername(username);
-            us().resetDirtyState();
-            us().setLogged(true);
+            us(session).setUsername(username);
+            us(session).resetDirtyState();
+            us(session).setLogged(true);
             loginCompleted = true;
         } finally {
             if (!loginCompleted) {
@@ -228,125 +240,128 @@ public class AuthMessageHandler extends BaseMessageHandler {
             //Gửi item
             byte indexItem = FightItemManager.getRandomItem();
             byte quantity = 1;
-            us().updateFightItems(indexItem, quantity);
-            messageSender.sendAdminMessage(us(), GameString.createDailyRewardMessage(quantity, FightItemManager.FIGHT_ITEMS.get(indexItem).getName()));
+            us(session).updateFightItems(indexItem, quantity);
+            messageSender.sendAdminMessage(us(session), GameString.createDailyRewardMessage(quantity, FightItemManager.FIGHT_ITEMS.get(indexItem).getName()));
 
             //Cập nhật quà top
-            if (us().getTopEarningsXu() > 0) {
-                us().updateXu(us().getTopEarningsXu());
-                messageSender.sendAdminMessage(us(), GameString.createDailyTopRewardMessage(us().getTopEarningsXu()));
-                us().setTopEarningsXu(0);
+            if (us(session).getTopEarningsXu() > 0) {
+                us(session).updateXu(us(session).getTopEarningsXu());
+                messageSender.sendAdminMessage(us(session), GameString.createDailyTopRewardMessage(us(session).getTopEarningsXu()));
+                us(session).setTopEarningsXu(0);
             }
 
             //Tặng quà tết
             if (serverConfig.isTet()) {
                 int luckyXu = RandomUtil.getNonLinearRandom(1000, 50999);
                 int xuUp = (luckyXu / 1000) * 1000;
-                us().updateXu(xuUp);
-                messageSender.sendAdminMessage(us(), GameString.createDailyRewardMessage(xuUp));
+                us(session).updateXu(xuUp);
+                messageSender.sendAdminMessage(us(session), GameString.createDailyRewardMessage(xuUp));
             }
 
             //Đặt lại số lần mua nguyên liệu
-            us().setMaterialsPurchased((byte) 0);
+            us(session).setMaterialsPurchased((byte) 0);
 
             //Gửi message khi login
             for (String msg : serverConfig.getMessage()) {
-                messageSender.sendAdminMessage(us(), msg);
+                messageSender.sendAdminMessage(us(session), msg);
             }
 
             //Cập nhật nhiệm vụ đăng nhập
-            us().updateMission(16, 1);
+            us(session).updateMission(16, 1);
 
             // Cập nhật thời gian nhận quà
-            userDAO.setDailyRewardTime(us().getUserId(), LocalDateTime.now());
+            userDAO.setDailyRewardTime(us(session).getUserId(), LocalDateTime.now());
         }
 
         // Khởi tạo / làm mới nhiệm vụ hằng ngày nếu chưa có hoặc đã sang ngày mới
-        us().ensureDailyMissionsCurrent();
+        us(session).ensureDailyMissionsCurrent();
 
         //Đánh dấu trạng thái online
         userDAO.setOnline(userDTO.getUserId(), Boolean.TRUE);
 
-        sendLoginSuccess();
-        sendCharacterData();
-        sendRoomCaption();
-        sendUndestroyableTiles();
-        messageSender.sendServerInfo(us(), serverConfig.getMessageLogin(), false);
+        sendLoginSuccess(session);
+        sendCharacterData(session);
+        sendRoomCaption(session);
+        sendUndestroyableTiles(session);
+        messageSender.sendServerInfo(us(session), serverConfig.getMessageLogin(), false);
     }
 
-    private void updateUserFromDTO(UserDTO userDTO) {
-        us().setUserId(userDTO.getUserId());
-        us().setXu(userDTO.getXu());
-        us().setLuong(userDTO.getLuong());
-        us().setCup(userDTO.getCup());
-        us().setEventPoint(userDTO.getEventPoint());
-        us().setClanId(userDTO.getClanId());
-        us().setActiveCharacterId(userDTO.getActiveCharacterId());
-        us().setFriends(userDTO.getFriends());
-        us().setMission(userDTO.getMission());
-        us().setMissionLevel(userDTO.getMissionLevel());
-        us().setDailyMissionState(userDTO.getDailyMissionState());
-        us().setSpecialItemChest(userDTO.getSpecialItemChest());
-        us().setEquipmentChest(userDTO.getEquipmentChest());
-        us().setFightItems(userDTO.getItems());
-        us().setXpX2Time(userDTO.getXpX2Time());
-        us().setTopEarningsXu(userDTO.getTopEarningsXu());
-        us().setMaterialsPurchased(userDTO.getMaterialsPurchased());
-        us().setEquipmentPurchased(userDTO.getEquipmentPurchased());
-        us().setChestLocked(userDTO.isChestLocked());
-        us().setInvitationLocked(userDTO.isInvitationLocked());
+    private void updateUserFromDTO(Session session, UserDTO userDTO) {
+        User user = us(session);
+        user.setUserId(userDTO.getUserId());
+        user.setXu(userDTO.getXu());
+        user.setLuong(userDTO.getLuong());
+        user.setCup(userDTO.getCup());
+        user.setEventPoint(userDTO.getEventPoint());
+        user.setClanId(userDTO.getClanId());
+        user.setActiveCharacterId(userDTO.getActiveCharacterId());
+        user.setFriends(userDTO.getFriends());
+        user.setMission(userDTO.getMission());
+        user.setMissionLevel(userDTO.getMissionLevel());
+        user.setDailyMissionState(userDTO.getDailyMissionState());
+        user.setSpecialItemChest(userDTO.getSpecialItemChest());
+        user.setEquipmentChest(userDTO.getEquipmentChest());
+        user.setFightItems(userDTO.getItems());
+        user.setXpX2Time(userDTO.getXpX2Time());
+        user.setTopEarningsXu(userDTO.getTopEarningsXu());
+        user.setMaterialsPurchased(userDTO.getMaterialsPurchased());
+        user.setEquipmentPurchased(userDTO.getEquipmentPurchased());
+        user.setChestLocked(userDTO.isChestLocked());
+        user.setInvitationLocked(userDTO.isInvitationLocked());
     }
 
-    private void updateUserCharacters(List<UserCharacterDTO> userCharacterDTOS) {
+    private void updateUserCharacters(Session session, List<UserCharacterDTO> userCharacterDTOS) {
+        User user = us(session);
         int totalCharacter = CharacterManager.CHARACTERS.size();
 
-        us().setUserCharacterIds(new long[totalCharacter]);
-        us().setOwnedCharacters(new boolean[totalCharacter]);
-        us().setLevels(new int[totalCharacter]);
-        us().setXps(new int[totalCharacter]);
-        us().setPoints(new int[totalCharacter]);
-        us().setAddedPoints(new short[totalCharacter][5]);
-        us().setCharacterEquips(new EquipmentChest[totalCharacter][6]);
-        us().setEquipData(new int[totalCharacter][6]);
+        user.setUserCharacterIds(new long[totalCharacter]);
+        user.setOwnedCharacters(new boolean[totalCharacter]);
+        user.setLevels(new int[totalCharacter]);
+        user.setXps(new int[totalCharacter]);
+        user.setPoints(new int[totalCharacter]);
+        user.setAddedPoints(new short[totalCharacter][5]);
+        user.setCharacterEquips(new EquipmentChest[totalCharacter][6]);
+        user.setEquipData(new int[totalCharacter][6]);
 
         for (UserCharacterDTO userCharacterDTO : userCharacterDTOS) {
             byte characterId = userCharacterDTO.getCharacterId();
-            us().getUserCharacterIds()[characterId] = userCharacterDTO.getUserCharacterId();
-            us().getOwnedCharacters()[characterId] = true;
-            us().getLevels()[characterId] = userCharacterDTO.getLevel();
-            us().getXps()[characterId] = userCharacterDTO.getXp();
-            us().getPoints()[characterId] = userCharacterDTO.getPoints();
-            us().getAddedPoints()[characterId] = userCharacterDTO.getAdditionalPoints();
-            us().getEquipData()[characterId] = new int[]{-1, -1, -1, -1, -1, -1};
+            user.getUserCharacterIds()[characterId] = userCharacterDTO.getUserCharacterId();
+            user.getOwnedCharacters()[characterId] = true;
+            user.getLevels()[characterId] = userCharacterDTO.getLevel();
+            user.getXps()[characterId] = userCharacterDTO.getXp();
+            user.getPoints()[characterId] = userCharacterDTO.getPoints();
+            user.getAddedPoints()[characterId] = userCharacterDTO.getAdditionalPoints();
+            user.getEquipData()[characterId] = new int[]{-1, -1, -1, -1, -1, -1};
 
             int[] data = userCharacterDTO.getData();
             for (int j = 0; j < data.length; j++) {
-                EquipmentChest equip = us().getEquipmentByKey(data[j]);
+                EquipmentChest equip = user.getEquipmentByKey(data[j]);
                 if (equip == null) {
                     continue;
                 }
                 if (equip.isExpired()) {
                     equip.setInUse(false);
                 } else {
-                    us().getCharacterEquips()[characterId][j] = equip;
-                    us().getEquipData()[characterId][j] = equip.getKey();
+                    user.getCharacterEquips()[characterId][j] = equip;
+                    user.getEquipData()[characterId][j] = equip.getKey();
                 }
             }
         }
     }
 
-    public void sendLoginSuccess() throws IOException {
+    public void sendLoginSuccess(Session session) throws IOException {
+        User user = us(session);
         Message ms = new Message(Cmd.LOGIN_SUCESS);
         DataOutputStream ds = ms.writer();
-        ds.writeInt(us().getUserId());
-        ds.writeInt(us().getXu());
-        ds.writeInt(us().getLuong());
-        ds.writeByte(us().getActiveCharacterId());
-        ds.writeShort(us().getClanId());
+        ds.writeInt(user.getUserId());
+        ds.writeInt(user.getXu());
+        ds.writeInt(user.getLuong());
+        ds.writeByte(user.getActiveCharacterId());
+        ds.writeShort(user.getClanId());
         ds.writeByte(0);//clan rights
 
         for (int i = 0; i < 10; i++) {
-            EquipmentChest equip = us().getCharacterEquips()[i][5];
+            EquipmentChest equip = user.getCharacterEquips()[i][5];
             if (equip != null) {
                 ds.writeBoolean(true);
                 for (short s : equip.getEquipment().getDisguiseEquippedIndexes()) {
@@ -357,8 +372,8 @@ public class AuthMessageHandler extends BaseMessageHandler {
             }
 
             for (int j = 0; j < 5; j++) {
-                if (us().getCharacterEquips()[i][j] != null) {
-                    ds.writeShort(us().getCharacterEquips()[i][j].getEquipment().getEquipIndex());
+                if (user.getCharacterEquips()[i][j] != null) {
+                    ds.writeShort(user.getCharacterEquips()[i][j].getEquipment().getEquipIndex());
                 } else if (EquipmentManager.equipDefault[i][j] != null) {
                     ds.writeShort(EquipmentManager.equipDefault[i][j].getEquipIndex());
                 } else {
@@ -368,7 +383,7 @@ public class AuthMessageHandler extends BaseMessageHandler {
         }
 
         for (int i = 0; i < FightItemManager.FIGHT_ITEMS.size(); i++) {
-            ds.writeByte(us().getFightItems()[i]);
+            ds.writeByte(user.getFightItems()[i]);
             FightItem fightItem = FightItemManager.FIGHT_ITEMS.get(i);
             ds.writeInt(fightItem.getBuyXu());
             ds.writeInt(fightItem.getBuyLuong());
@@ -376,7 +391,7 @@ public class AuthMessageHandler extends BaseMessageHandler {
 
         for (int i = 0; i < 10; i++) {
             if (i > 2) {
-                ds.writeByte(us().getOwnedCharacters()[i] ? 1 : 0);
+                ds.writeByte(user.getOwnedCharacters()[i] ? 1 : 0);
                 Character character = CharacterManager.CHARACTERS.get(i);
                 ds.writeShort(character.getPriceXu() / 1000);
                 ds.writeShort(character.getPriceLuong());
@@ -387,10 +402,10 @@ public class AuthMessageHandler extends BaseMessageHandler {
         ds.writeUTF(serverConfig.getAddInfoUrl());
         ds.writeUTF(serverConfig.getRegTeamUrl());
         ds.flush();
-        sendMessage(ms);
+        sendMessage(session, ms);
     }
 
-    public void sendCharacterData() throws IOException {
+    public void sendCharacterData(Session session) throws IOException {
         List<Character> characterEntries = CharacterManager.CHARACTERS;
         int characterCount = characterEntries.size();
         Message ms = new Message(Cmd.SKIP_2);
@@ -421,10 +436,10 @@ public class AuthMessageHandler extends BaseMessageHandler {
         }
         ds.writeByte(RoomManager.NUM_PLAYER_PER_ROOM);
         ds.flush();
-        sendMessage(ms);
+        sendMessage(session, ms);
     }
 
-    private void sendRoomCaption() throws IOException {
+    private void sendRoomCaption(Session session) throws IOException {
         RoomConfig[] configs = RoomManager.ROOM_CONFIGS;
 
         Message ms = new Message(Cmd.ROOM_CAPTION);
@@ -435,10 +450,10 @@ public class AuthMessageHandler extends BaseMessageHandler {
             ds.writeUTF(config.getNameEn());
         }
         ds.flush();
-        sendMessage(ms);
+        sendMessage(session, ms);
     }
 
-    public void sendUndestroyableTiles() throws IOException {
+    public void sendUndestroyableTiles(Session session) throws IOException {
         Message ms = new Message(Cmd.UNDESTROYTILE);
         DataOutputStream ds = ms.writer();
         ds.writeShort(MapManager.UNDESTROYABLE_BRICK_IDS.size());
@@ -446,10 +461,10 @@ public class AuthMessageHandler extends BaseMessageHandler {
             ds.writeShort(brickId);
         }
         ds.flush();
-        sendMessage(ms);
+        sendMessage(session, ms);
     }
 
-    public void handleSendAgentAndProviders() throws IOException {
+    public void handleSendAgentAndProviders(Session session) throws IOException {
         String agent = session.getAgent();
         if (agent == null || agent.isEmpty()) {
             return;
@@ -464,10 +479,10 @@ public class AuthMessageHandler extends BaseMessageHandler {
         ds.writeUTF(agent);
         ds.writeByte(provider);
         ds.flush();
-        sendMessage(ms);
+        sendMessage(session, ms);
     }
 
-    public void ping(Message ms) throws IOException {
+    public void ping(Session session, Message ms) throws IOException {
         DataInputStream dis = ms.reader();
         int pingId = dis.readInt();
 
@@ -475,44 +490,44 @@ public class AuthMessageHandler extends BaseMessageHandler {
         DataOutputStream ds = response.writer();
         ds.writeInt(pingId);
         ds.flush();
-        sendMessage(response);
+        sendMessage(session, response);
     }
 
-    public void getProvider(Message ms) throws IOException {
+    public void getProvider(Session session, Message ms) throws IOException {
         byte provider = ms.reader().readByte();
         session.setProvider(provider);
     }
 
-    public void getVersionCode(Message ms) throws IOException {
+    public void getVersionCode(Session session, Message ms) throws IOException {
         String platform = ms.reader().readUTF();
         session.setPlatform(platform);
     }
 
-    public void handleRegister(Message ms) {
-        sendMessageLoginFail(GameString.REGISTRATION_REQUIRED);
+    public void handleRegister(Session session, Message ms) {
+        sendMessageLoginFail(session, GameString.REGISTRATION_REQUIRED);
     }
 
-    public void handleChangePassword(Message ms) throws IOException {
+    public void handleChangePassword(Session session, Message ms) throws IOException {
         DataInputStream dis = ms.reader();
 
         String oldPass = dis.readUTF().trim();
         String newPass = dis.readUTF().trim();
 
         if (Utils.isAlphanumeric(oldPass) || Utils.isAlphanumeric(newPass)) {
-            messageSender.sendServerMessage(us(), GameString.PASSWORD_INVALID_CHARACTER);
+            messageSender.sendServerMessage(us(session), GameString.PASSWORD_INVALID_CHARACTER);
             return;
         }
 
-        if (!accountDAO.existsByAccountIdAndPassword(us().getAccountId(), oldPass)) {
-            messageSender.sendServerMessage(us(), GameString.PASSWORD_INCORRECT_OLD);
+        if (!accountDAO.existsByAccountIdAndPassword(us(session).getAccountId(), oldPass)) {
+            messageSender.sendServerMessage(us(session), GameString.PASSWORD_INCORRECT_OLD);
             return;
         }
 
-        accountDAO.changePassword(us().getAccountId(), newPass);
-        messageSender.sendServerMessage(us(), GameString.PASSWORD_CHANGE_SUCCESS);
+        accountDAO.changePassword(us(session).getAccountId(), newPass);
+        messageSender.sendServerMessage(us(session), GameString.PASSWORD_CHANGE_SUCCESS);
     }
 
-    public void getAgent(Message ms) throws IOException {
+    public void getAgent(Session session, Message ms) throws IOException {
         DataInputStream dis = ms.reader();
         String agent = dis.readUTF();
         if (agent.isEmpty()) {

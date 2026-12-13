@@ -9,32 +9,31 @@ import com.teamobi.mobiarmy2.network.MessageSender;
 import com.teamobi.mobiarmy2.network.Session;
 
 public abstract class BaseMessageHandler {
-    protected final Session session;
     protected final MessageSender messageSender;
 
-    protected BaseMessageHandler(Session session) {
-        this(session, ApplicationContext.getInstance().getBean(MessageSender.class));
+    protected BaseMessageHandler() {
+        this(ApplicationContext.getInstance().getBean(MessageSender.class));
     }
 
-    protected BaseMessageHandler(Session session, MessageSender messageSender) {
-        this.session = session;
+    protected BaseMessageHandler(MessageSender messageSender) {
         this.messageSender = messageSender;
     }
 
-    protected void sendMessage(Message ms) {
+    protected void sendMessage(Session session, Message ms) {
         messageSender.sendTo(session, ms);
     }
 
-    protected User us() {
-        return session.getUser();
+    protected User us(Session session) {
+        return session != null ? session.getUser() : null;
     }
 
-    protected FightWait fw() {
-        return us() != null ? us().getFightWait() : null;
+    protected FightWait fw(Session session) {
+        User user = us(session);
+        return user != null ? user.getFightWait() : null;
     }
 
-    protected IFightManager fm() {
-        return fw() != null ? fw().getFightManager() : null;
+    protected IFightManager fm(Session session) {
+        FightWait fightWait = fw(session);
+        return fightWait != null ? fightWait.getFightManager() : null;
     }
-
 }

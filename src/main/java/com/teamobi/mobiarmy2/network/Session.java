@@ -1,19 +1,8 @@
 package com.teamobi.mobiarmy2.network;
 
 import com.teamobi.mobiarmy2.app.ApplicationContext;
-import com.teamobi.mobiarmy2.config.ServerConfig;
 import com.teamobi.mobiarmy2.constant.Cmd;
-import com.teamobi.mobiarmy2.dao.*;
 import com.teamobi.mobiarmy2.entity.User;
-import com.teamobi.mobiarmy2.network.handler.*;
-import com.teamobi.mobiarmy2.server.ExchangeLimitManager;
-import com.teamobi.mobiarmy2.server.HikariCPManager;
-import com.teamobi.mobiarmy2.server.RoomManager;
-import com.teamobi.mobiarmy2.server.ServerManager;
-import com.teamobi.mobiarmy2.service.ClanService;
-import com.teamobi.mobiarmy2.service.LeaderboardService;
-import com.teamobi.mobiarmy2.service.LoginRateLimiterService;
-import com.teamobi.mobiarmy2.service.UserPersistenceService;
 import io.netty.channel.Channel;
 import lombok.Getter;
 import lombok.Setter;
@@ -64,32 +53,27 @@ public class Session {
     @Setter
     private volatile User user;
 
+    @Getter
+    @Setter
+    private long timeSinceLeftRoom;
+
+    @Getter
+    @Setter
+    private long lastSpinTime;
+
+    private InventoryTransactionState inventoryTransactionState;
+    private int malformedPacketCount;
+
     private final MessageRouter messageRouter;
     private final BlockingQueue<Message> messageQueue;
     private final AtomicBoolean started = new AtomicBoolean(false);
     private volatile boolean running = true;
 
     public Session(long sessionId, Channel channel) {
-        this.sessionId = sessionId;
-        this.channel = channel;
-        this.ipAddress = extractIpAddress(channel);
-        this.messageQueue = new ArrayBlockingQueue<>(DEFAULT_QUEUE_CAPACITY);
-
-        ApplicationContext ctx = ApplicationContext.getInstance();
-        AuthMessageHandler authMessageHandler = new AuthMessageHandler(
-                this,
-                ctx.getBean(LoginRateLimiterService.class),
-                ctx.getBean(UserDAO.class),
-                ctx.getBean(AccountDAO.class),
-                ctx.getBean(UserCharacterDAO.class),
-                ctx.getBean(ServerConfig.class),
-                ctx.getBean(ServerManager.class),
-                ctx.getBean(HikariCPManager.class),
-                ctx.getBean(UserPersistenceService.class));
-        this.messageRouter = new MessageRouter(this, authMessageHandler);
+        this(sessionId, channel, ApplicationContext.getInstance().getBean(MessageRouter.class), DEFAULT_QUEUE_CAPACITY);
     }
 
-    Session(long sessionId, Channel channel, MessageRouter messageRouter, int queueCapacity) {
+    public Session(long sessionId, Channel channel, MessageRouter messageRouter, int queueCapacity) {
         this.sessionId = sessionId;
         this.channel = channel;
         this.ipAddress = extractIpAddress(channel);
@@ -106,6 +90,17 @@ public class Session {
             return inet.getAddress().getHostAddress();
         }
         return remoteAddress != null ? remoteAddress.toString() : "unknown";
+    }
+
+    public InventoryTransactionState getInventoryTransactionState() {
+        if (inventoryTransactionState == null) {
+            inventoryTransactionState = new InventoryTransactionState();
+        }
+        return inventoryTransactionState;
+    }
+
+    public int incrementMalformedPacketCount() {
+        return ++malformedPacketCount;
     }
 
     public void start() {
@@ -136,14 +131,14 @@ public class Session {
                     break;
                 }
 
-                messageRouter.onMessage(msg);
+                messageRouter.onMessage(this, msg);
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } finally {
             // Cleanup on exit
             if (isUserLoggedIn() && messageRouter != null && messageRouter.getAuthMessageHandler() != null) {
-                messageRouter.getAuthMessageHandler().handleUserLogoutCleanup();
+                messageRouter.getAuthMessageHandler().handleUserLogoutCleanup(this);
             }
         }
     }
@@ -198,52 +193,6 @@ public class Session {
         while (!messageQueue.offer(POISON_PILL)) {
             messageQueue.poll();
         }
-    }
-
-    public void registerHandlers() {
-        ApplicationContext context = ApplicationContext.getInstance();
-
-        UserDAO userDAO = context.getBean(UserDAO.class);
-        UserCharacterDAO userCharacterDAO = context.getBean(UserCharacterDAO.class);
-        LeaderboardService leaderboardService = context.getBean(LeaderboardService.class);
-        GiftCodeDAO giftCodeDAO = context.getBean(GiftCodeDAO.class);
-        UserGiftCodeDAO userGiftCodeDAO = context.getBean(UserGiftCodeDAO.class);
-        ClanService clanService = context.getBean(ClanService.class);
-
-        ServerManager serverManager = context.getBean(ServerManager.class);
-        HikariCPManager hikariCPManager = context.getBean(HikariCPManager.class);
-        UserPersistenceService userPersistenceService = context.getBean(UserPersistenceService.class);
-        ClanMessageHandler clanMessageHandler = new ClanMessageHandler(this, clanService);
-        FriendMessageHandler friendMessageHandler = new FriendMessageHandler(this, userDAO, serverManager);
-        ShopMessageHandler shopMessageHandler = new ShopMessageHandler(this, userCharacterDAO, hikariCPManager, userPersistenceService);
-        ResourceMessageHandler resourceMessageHandler = new ResourceMessageHandler(this,
-                context.getBean(ServerConfig.class));
-        MissionMessageHandler missionMessageHandler = new MissionMessageHandler(this);
-        FormulaMessageHandler formulaMessageHandler = new FormulaMessageHandler(this);
-        RoomMessageHandler roomMessageHandler = new RoomMessageHandler(this, context.getBean(RoomManager.class));
-        FightWaitMessageHandler fightWaitMessageHandler = new FightWaitMessageHandler(this, userDAO, serverManager);
-        FightManagerMessageHandler fightManagerMessageHandler = new FightManagerMessageHandler(this, serverManager);
-        InventoryMessageHandler inventoryMessageHandler = new InventoryMessageHandler(this,
-                context.getBean(ServerConfig.class), context.getBean(ExchangeLimitManager.class));
-        LeaderboardMessageHandler leaderboardMessageHandler = new LeaderboardMessageHandler(this, leaderboardService);
-        SpinMessageHandler spinMessageHandler = new SpinMessageHandler(this);
-        PaymentMessageHandler paymentMessageHandler = new PaymentMessageHandler(this, giftCodeDAO, userGiftCodeDAO, hikariCPManager, userPersistenceService);
-        CharacterMessageHandler characterMessageHandler = new CharacterMessageHandler(this);
-
-        messageRouter.setClanMessageHandler(clanMessageHandler);
-        messageRouter.setFriendMessageHandler(friendMessageHandler);
-        messageRouter.setShopMessageHandler(shopMessageHandler);
-        messageRouter.setResourceMessageHandler(resourceMessageHandler);
-        messageRouter.setMissionMessageHandler(missionMessageHandler);
-        messageRouter.setFormulaMessageHandler(formulaMessageHandler);
-        messageRouter.setRoomMessageHandler(roomMessageHandler);
-        messageRouter.setFightWaitMessageHandler(fightWaitMessageHandler);
-        messageRouter.setFightManagerMessageHandler(fightManagerMessageHandler);
-        messageRouter.setInventoryMessageHandler(inventoryMessageHandler);
-        messageRouter.setLeaderboardMessageHandler(leaderboardMessageHandler);
-        messageRouter.setSpinMessageHandler(spinMessageHandler);
-        messageRouter.setPaymentMessageHandler(paymentMessageHandler);
-        messageRouter.setCharacterMessageHandler(characterMessageHandler);
     }
 
     public static void shutdownExecutor() {

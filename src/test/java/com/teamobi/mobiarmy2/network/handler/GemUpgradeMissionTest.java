@@ -88,13 +88,14 @@ class GemUpgradeMissionTest {
         return user;
     }
 
-    private InventoryMessageHandler newHandler(User user, AtomicInteger fixedRoll) {
-        return new InventoryMessageHandler(null, recordingSender, null, null) {
-            @Override
-            protected User us() {
-                return user;
-            }
+    private Session newSessionFor(User user) {
+        Session session = new Session(1L, null, null, 16);
+        session.setUser(user);
+        return session;
+    }
 
+    private InventoryMessageHandler newHandler(AtomicInteger fixedRoll) {
+        return new InventoryMessageHandler(recordingSender, null, null) {
             @Override
             protected int nextGemUpgradeRoll() {
                 return fixedRoll.get();
@@ -141,12 +142,13 @@ class GemUpgradeMissionTest {
         for (byte id : lv7GemIds) {
             user.getSpecialItemChest().put(id, new SpecialItemChest((short) 5, SpecialItemManager.getSpecialItemById(id)));
         }
-        InventoryMessageHandler handler = newHandler(user, roll);
+        Session session = newSessionFor(user);
+        InventoryMessageHandler handler = newHandler(roll);
 
         for (int i = 0; i < lv7GemIds.length; i++) {
             byte srcId = lv7GemIds[i];
-            handler.imbueGem(selectGemMessage(srcId, 5));
-            handler.imbueGem(confirmMessage());
+            handler.imbueGem(session, selectGemMessage(srcId, 5));
+            handler.imbueGem(session, confirmMessage());
             assertEquals(i + 1, user.getMission()[9],
                     "Upgrading gem " + srcId + " -> " + (srcId + 1) + " must credit mission 9 (Lv 8 gem)");
             assertNotNull(user.getSpecialItemById((byte) (srcId + 1)));
@@ -163,20 +165,21 @@ class GemUpgradeMissionTest {
         user.getSpecialItemChest().put((byte) 8, new SpecialItemChest((short) 5, SpecialItemManager.getSpecialItemById((byte) 8)));
         user.getSpecialItemChest().put((byte) 48, new SpecialItemChest((short) 5, SpecialItemManager.getSpecialItemById((byte) 48)));
 
-        InventoryMessageHandler handler = newHandler(user, roll);
+        Session session = newSessionFor(user);
+        InventoryMessageHandler handler = newHandler(roll);
 
         // Lv 8 -> Lv 9 (7 -> 8, 37 -> 38) -> mission 10
-        handler.imbueGem(selectGemMessage((byte) 7, 5));
-        handler.imbueGem(confirmMessage());
-        handler.imbueGem(selectGemMessage((byte) 37, 5));
-        handler.imbueGem(confirmMessage());
+        handler.imbueGem(session, selectGemMessage((byte) 7, 5));
+        handler.imbueGem(session, confirmMessage());
+        handler.imbueGem(session, selectGemMessage((byte) 37, 5));
+        handler.imbueGem(session, confirmMessage());
         assertEquals(2, user.getMission()[10], "Creating 2 Lv 9 gems must credit mission 10 twice");
 
         // Lv 9 -> Lv 10 (8 -> 9, 48 -> 49) -> mission 11
-        handler.imbueGem(selectGemMessage((byte) 8, 5));
-        handler.imbueGem(confirmMessage());
-        handler.imbueGem(selectGemMessage((byte) 48, 5));
-        handler.imbueGem(confirmMessage());
+        handler.imbueGem(session, selectGemMessage((byte) 8, 5));
+        handler.imbueGem(session, confirmMessage());
+        handler.imbueGem(session, selectGemMessage((byte) 48, 5));
+        handler.imbueGem(session, confirmMessage());
         assertEquals(2, user.getMission()[11], "Creating 2 Lv 10 gems must credit mission 11 twice");
         assertEquals(0, user.getMission()[9]);
     }
@@ -188,12 +191,13 @@ class GemUpgradeMissionTest {
         for (byte srcId = 0; srcId <= 5; srcId++) {
             user.getSpecialItemChest().put(srcId, new SpecialItemChest((short) 5, SpecialItemManager.getSpecialItemById(srcId)));
         }
-        InventoryMessageHandler handler = newHandler(user, roll);
+        Session session = newSessionFor(user);
+        InventoryMessageHandler handler = newHandler(roll);
 
         // 0->1 (Lv2), 1->2 (Lv3), ..., 5->6 (Lv7): none should credit mission 9/10/11
         for (byte srcId = 0; srcId <= 5; srcId++) {
-            handler.imbueGem(selectGemMessage(srcId, 5));
-            handler.imbueGem(confirmMessage());
+            handler.imbueGem(session, selectGemMessage(srcId, 5));
+            handler.imbueGem(session, confirmMessage());
         }
         assertEquals(0, user.getMission()[9]);
         assertEquals(0, user.getMission()[10]);
@@ -206,11 +210,12 @@ class GemUpgradeMissionTest {
         User user = newUserWithGem((byte) 6, (short) 5);
         user.getSpecialItemChest().put((byte) 7, new SpecialItemChest((short) 5, SpecialItemManager.getSpecialItemById((byte) 7)));
         user.getSpecialItemChest().put((byte) 8, new SpecialItemChest((short) 5, SpecialItemManager.getSpecialItemById((byte) 8)));
-        InventoryMessageHandler handler = newHandler(user, roll);
+        Session session = newSessionFor(user);
+        InventoryMessageHandler handler = newHandler(roll);
 
         for (byte srcId : new byte[]{6, 7, 8}) {
-            handler.imbueGem(selectGemMessage(srcId, 5));
-            handler.imbueGem(confirmMessage());
+            handler.imbueGem(session, selectGemMessage(srcId, 5));
+            handler.imbueGem(session, confirmMessage());
             assertEquals(GameString.COMBINE_FAILURE, lastServerMessage());
             assertEquals(4, user.getSpecialItemById(srcId).getQuantity(),
                     "Failed upgrade must consume 1 gem");
@@ -223,9 +228,10 @@ class GemUpgradeMissionTest {
     @Test
     void confirmWithoutPendingActionIsSafelyIgnored() throws IOException {
         User user = newUserWithGem((byte) 6, (short) 5);
-        InventoryMessageHandler handler = newHandler(user, new AtomicInteger(0));
+        Session session = newSessionFor(user);
+        InventoryMessageHandler handler = newHandler(new AtomicInteger(0));
 
-        assertDoesNotThrow(() -> handler.imbueGem(confirmMessage()));
+        assertDoesNotThrow(() -> handler.imbueGem(session, confirmMessage()));
         assertTrue(sentMessages.isEmpty());
         assertEquals(0, user.getMission()[9]);
     }

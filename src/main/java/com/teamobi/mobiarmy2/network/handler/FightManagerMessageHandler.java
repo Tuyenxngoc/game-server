@@ -26,26 +26,26 @@ public class FightManagerMessageHandler extends BaseMessageHandler {
 
     private final ServerManager serverManager;
 
-    public FightManagerMessageHandler(Session session, ServerManager serverManager) {
-        super(session);
+    public FightManagerMessageHandler(ServerManager serverManager) {
+        super();
         this.serverManager = serverManager;
     }
 
-    public void movePlayer(Message ms) throws IOException {
-        IFightManager fightManager = fm();
-        if (us().getState() != UserState.FIGHTING || fightManager == null) {
+    public void movePlayer(Session session, Message ms) throws IOException {
+        IFightManager fightManager = fm(session);
+        if (us(session).getState() != UserState.FIGHTING || fightManager == null) {
             return;
         }
 
         DataInputStream dis = ms.reader();
         short x = dis.readShort();
         short y = dis.readShort();
-        fightManager.handlePlayerMove(us().getUserId(), x, y);
+        fightManager.handlePlayerMove(us(session).getUserId(), x, y);
     }
 
-    public void handleShot(Message ms) throws IOException {
-        IFightManager fightManager = fm();
-        if (us().getState() != UserState.FIGHTING || fightManager == null) {
+    public void handleShot(Session session, Message ms) throws IOException {
+        IFightManager fightManager = fm(session);
+        if (us(session).getState() != UserState.FIGHTING || fightManager == null) {
             return;
         }
         DataInputStream dis = ms.reader();
@@ -60,25 +60,25 @@ public class FightManagerMessageHandler extends BaseMessageHandler {
         }
         byte numShoot = (byte) Utils.clamp(dis.readByte(), 1, 2);
 
-        fightManager.handlePlayerShoot(us().getUserId(), bullId, x, y, angle, force, force2, numShoot);
+        fightManager.handlePlayerShoot(us(session).getUserId(), bullId, x, y, angle, force, force2, numShoot);
     }
 
     /**
      * Parses the accumulated holes reported by the shooter's client ({@link Cmd#CHECK_MAKE_HOLE}) and forwards
      * them to the fight for verification, resync if needed, and ack.
      */
-    public void handleCheckMakeHole(Message ms) throws IOException {
-        IFightManager fightManager = fm();
-        if (us().getState() != UserState.FIGHTING || fightManager == null) {
+    public void handleCheckMakeHole(Session session, Message ms) throws IOException {
+        IFightManager fightManager = fm(session);
+        if (us(session).getState() != UserState.FIGHTING || fightManager == null) {
             return;
         }
         List<MapHole> holes = MapHoleVerifier.parseClientHoles(ms.reader());
-        fightManager.checkClientHoles(us().getUserId(), holes);
+        fightManager.checkClientHoles(us(session).getUserId(), holes);
     }
 
-    public void handleUseItem(Message ms) throws IOException {
-        IFightManager fightManager = fm();
-        if (us().getState() != UserState.FIGHTING || fightManager == null) {
+    public void handleUseItem(Session session, Message ms) throws IOException {
+        IFightManager fightManager = fm(session);
+        if (us(session).getState() != UserState.FIGHTING || fightManager == null) {
             return;
         }
         byte itemIndex = ms.reader().readByte();
@@ -87,33 +87,33 @@ public class FightManagerMessageHandler extends BaseMessageHandler {
                 return;
             }
 
-            if (us().getItemFightQuantity(itemIndex) < 1) {
+            if (us(session).getItemFightQuantity(itemIndex) < 1) {
                 return;
             }
         }
-        fightManager.useItem(us().getUserId(), itemIndex);
+        fightManager.useItem(us(session).getUserId(), itemIndex);
     }
 
-    public void skipTurn() {
-        IFightManager fightManager = fm();
-        if (us().getState() != UserState.FIGHTING || fightManager == null) {
+    public void skipTurn(Session session) {
+        IFightManager fightManager = fm(session);
+        if (us(session).getState() != UserState.FIGHTING || fightManager == null) {
             return;
         }
-        fightManager.skipTurn(us().getUserId());
+        fightManager.skipTurn(us(session).getUserId());
     }
 
-    public void updateCoordinates(Message ms) throws IOException {
-        IFightManager fightManager = fm();
-        if (us().getState() != UserState.FIGHTING || fightManager == null) {
+    public void updateCoordinates(Session session, Message ms) throws IOException {
+        IFightManager fightManager = fm(session);
+        if (us(session).getState() != UserState.FIGHTING || fightManager == null) {
             return;
         }
         DataInputStream dis = ms.reader();
         short x = dis.readShort();
         short y = dis.readShort();
-        fightManager.updatePlayerCoordinates(us().getUserId(), x, y);
+        fightManager.updatePlayerCoordinates(us(session).getUserId(), x, y);
     }
 
-    public void handleCheckCross(Message ms) throws IOException {
+    public void handleCheckCross(Session session, Message ms) throws IOException {
         DataInputStream dis = ms.reader();
         int size = dis.readByte();
         if (size < 0 || size > MAX_CROSS_POINTS) {
@@ -128,53 +128,53 @@ public class FightManagerMessageHandler extends BaseMessageHandler {
         // Danh sách tọa độ (x, y) của các điểm nổ / điểm giao cắt đạn lên server.
     }
 
-    public void enterTrainingMap() throws IOException {
-        initializeTrainingManager();
+    public void enterTrainingMap(Session session) throws IOException {
+        initializeTrainingManager(session);
         Message ms = new Message(Cmd.TRAINING_MAP);
         DataOutputStream ds = ms.writer();
-        ds.writeByte(us().getTrainingManager().getMapId());
+        ds.writeByte(us(session).getTrainingManager().getMapId());
         ds.flush();
-        sendMessage(ms);
+        sendMessage(session, ms);
     }
 
-    public void startTraining(Message ms) throws IOException {
+    public void startTraining(Session session, Message ms) throws IOException {
         byte type = ms.reader().readByte();
 
-        initializeTrainingManager();
+        initializeTrainingManager(session);
 
         if (type == 0) {//Start game
-            if (us().isNotWaiting()) {
+            if (us(session).isNotWaiting()) {
                 return;
             }
             if (serverManager.isMaintenanceMode()) {
-                messageSender.sendServerMessage(us(), GameString.MAINTENANCE_CANNOT_START_GAME);
+                messageSender.sendServerMessage(us(session), GameString.MAINTENANCE_CANNOT_START_GAME);
                 return;
             }
 
-            us().setState(UserState.TRAINING);
-            us().getTrainingManager().startGame();
+            us(session).setState(UserState.TRAINING);
+            us(session).getTrainingManager().startGame();
         } else {//Out game
-            if (us().getState() != UserState.TRAINING) {
+            if (us(session).getState() != UserState.TRAINING) {
                 return;
             }
 
-            us().setState(UserState.WAITING);
-            if (us().getTrainingManager() != null) {
-                us().getTrainingManager().stopTraining();
+            us(session).setState(UserState.WAITING);
+            if (us(session).getTrainingManager() != null) {
+                us(session).getTrainingManager().stopTraining();
             }
             // Bỏ tham chiếu để giải phóng bản sao map; lần tập sau sẽ tạo mới qua initializeTrainingManager()
-            us().setTrainingManager(null);
+            us(session).setTrainingManager(null);
 
             ms = new Message(Cmd.TRAINING);
             DataOutputStream ds = ms.writer();
             ds.writeByte(1);
             ds.flush();
-            sendMessage(ms);
+            sendMessage(session, ms);
         }
     }
 
-    public void trainShooting(Message ms) throws IOException {
-        if (us().getState() != UserState.TRAINING || us().getTrainingManager() == null) {
+    public void trainShooting(Session session, Message ms) throws IOException {
+        if (us(session).getState() != UserState.TRAINING || us(session).getTrainingManager() == null) {
             return;
         }
 
@@ -190,12 +190,12 @@ public class FightManagerMessageHandler extends BaseMessageHandler {
         }
         byte numShoot = (byte) Utils.clamp(dis.readByte(), 1, 2);
 
-        us().getTrainingManager().handlePlayerShoot(us().getUserId(), bullId, x, y, angle, force, force2, numShoot);
+        us(session).getTrainingManager().handlePlayerShoot(us(session).getUserId(), bullId, x, y, angle, force, force2, numShoot);
     }
 
-    private void initializeTrainingManager() {
-        if (us().getTrainingManager() == null) {
-            us().setTrainingManager(new TrainingManager(us(), RoomManager.TRAINING_MAP_ID));
+    private void initializeTrainingManager(Session session) {
+        if (us(session).getTrainingManager() == null) {
+            us(session).setTrainingManager(new TrainingManager(us(session), RoomManager.TRAINING_MAP_ID));
         }
     }
 }

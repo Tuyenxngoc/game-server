@@ -149,9 +149,9 @@ class NewPvpMapsTest {
         ctx.registerBean(MessageSender.class, new MessageSender(null));
         try {
             List<Message> sent = new ArrayList<>();
-            ResourceMessageHandler handler = new ResourceMessageHandler(null, null) {
+            ResourceMessageHandler handler = new ResourceMessageHandler(null) {
                 @Override
-                protected void sendMessage(Message ms) {
+                protected void sendMessage(com.teamobi.mobiarmy2.network.Session session, Message ms) {
                     sent.add(ms);
                 }
             };
@@ -164,7 +164,7 @@ class NewPvpMapsTest {
                 req.writer().flush();
 
                 Message inbound = new Message(Cmd.MATERIAL_ICON, req.getData());
-                handler.getMaterialIconMessage(inbound);
+                handler.getMaterialIconMessage(null, inbound);
 
                 assertEquals(1, sent.size());
                 Message resp = new Message(Cmd.MATERIAL_ICON, sent.get(0).getData());

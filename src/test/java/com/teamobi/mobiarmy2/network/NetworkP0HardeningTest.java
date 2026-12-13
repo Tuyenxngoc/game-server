@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -65,9 +66,9 @@ class NetworkP0HardeningTest {
     @Test
     void keyExchangeSwitchesCodecAtomicallyAndIgnoresDuplicateGetKey() {
         List<Message> received = new CopyOnWriteArrayList<>();
-        MessageRouter recordingRouter = new MessageRouter(null) {
+        MessageRouter recordingRouter = new MessageRouter(null, Map.of()) {
             @Override
-            public void onMessage(Message ms) {
+            public void onMessage(Session session, Message ms) {
                 received.add(ms);
             }
         };
@@ -118,9 +119,9 @@ class NetworkP0HardeningTest {
 
     @Test
     void unencryptedLoginBeforeGetKeyClosesChannel() {
-        MessageRouter noopRouter = new MessageRouter(null) {
+        MessageRouter noopRouter = new MessageRouter(null, Map.of()) {
             @Override
-            public void onMessage(Message ms) {
+            public void onMessage(Session session, Message ms) {
                 fail("Unencrypted LOGIN must never reach MessageRouter");
             }
         };
@@ -149,9 +150,9 @@ class NetworkP0HardeningTest {
 
     @Test
     void packetRateLimitClosesFloodingSession() {
-        MessageRouter noopRouter = new MessageRouter(null) {
+        MessageRouter noopRouter = new MessageRouter(null, Map.of()) {
             @Override
-            public void onMessage(Message ms) {
+            public void onMessage(Session session, Message ms) {
             }
         };
 
@@ -186,9 +187,9 @@ class NetworkP0HardeningTest {
     @Test
     void unauthenticatedSessionTimesOutEvenWhenSendingPing() {
         AtomicReference<Session> sessionRef = new AtomicReference<>();
-        MessageRouter noopRouter = new MessageRouter(null) {
+        MessageRouter noopRouter = new MessageRouter(null, Map.of()) {
             @Override
-            public void onMessage(Message ms) {
+            public void onMessage(Session session, Message ms) {
             }
         };
 
@@ -228,9 +229,9 @@ class NetworkP0HardeningTest {
     @Test
     void authenticatedSessionDoesNotHitLoginTimeout() {
         AtomicReference<Session> sessionRef = new AtomicReference<>();
-        MessageRouter noopRouter = new MessageRouter(null) {
+        MessageRouter noopRouter = new MessageRouter(null, Map.of()) {
             @Override
-            public void onMessage(Message ms) {
+            public void onMessage(Session session, Message ms) {
             }
         };
 
@@ -265,9 +266,9 @@ class NetworkP0HardeningTest {
     @Test
     void boundedQueueClosesChannelOnOverflow() {
         EmbeddedChannel channel = new EmbeddedChannel();
-        MessageRouter noopRouter = new MessageRouter(null) {
+        MessageRouter noopRouter = new MessageRouter(null, Map.of()) {
             @Override
-            public void onMessage(Message ms) {
+            public void onMessage(Session session, Message ms) {
             }
         };
         // Do not start consumer loop so queue fills deterministically

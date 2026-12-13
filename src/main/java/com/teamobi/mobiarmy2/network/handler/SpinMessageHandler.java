@@ -34,32 +34,30 @@ public class SpinMessageHandler extends BaseMessageHandler {
             {400, 300, 200, 100}
     };
 
-    private long lastSpinTime;
-
-    public SpinMessageHandler(Session session) {
-        super(session);
+    public SpinMessageHandler() {
+        super();
     }
 
-    public void handleSpinWheel(Message ms) throws IOException {
+    public void handleSpinWheel(Session session, Message ms) throws IOException {
         long currentTime = System.currentTimeMillis();
-        if (currentTime - lastSpinTime < SPIN_WAIT_TIME_MS) {
-            messageSender.sendServerMessage(us(), GameString.SPIN_WAIT_TIME);
+        if (currentTime - session.getLastSpinTime() < SPIN_WAIT_TIME_MS) {
+            messageSender.sendServerMessage(us(session), GameString.SPIN_WAIT_TIME);
             return;
         }
 
         byte unit = ms.reader().readByte();
         if (unit == 0) {
-            if (us().getXu() < SPIN_XU_COST) {
-                messageSender.sendServerMessage(us(), GameString.INSUFFICIENT_FUNDS);
+            if (us(session).getXu() < SPIN_XU_COST) {
+                messageSender.sendServerMessage(us(session), GameString.INSUFFICIENT_FUNDS);
                 return;
             }
-            us().updateXu(-SPIN_XU_COST);
+            us(session).updateXu(-SPIN_XU_COST);
         } else {
-            if (us().getLuong() < SPIN_LUONG_COST) {
-                messageSender.sendServerMessage(us(), GameString.INSUFFICIENT_FUNDS);
+            if (us(session).getLuong() < SPIN_LUONG_COST) {
+                messageSender.sendServerMessage(us(session), GameString.INSUFFICIENT_FUNDS);
                 return;
             }
-            us().updateLuong(-SPIN_LUONG_COST);
+            us(session).updateLuong(-SPIN_LUONG_COST);
         }
         ms = new Message(Cmd.RULET);
         DataOutputStream ds = ms.writer();
@@ -74,19 +72,19 @@ public class SpinMessageHandler extends BaseMessageHandler {
                     itemId = FightItemManager.getRandomItem();
                     quantity = SPIN_ITEM_COUNTS[0][RandomUtil.nextInt(SPIN_ITEM_COUNTS[1])];
                     if (i == luckyIndex) {
-                        us().updateFightItems(itemId, (byte) quantity);
+                        us(session).updateFightItems(itemId, (byte) quantity);
                     }
                 }
                 case 1 -> {
                     quantity = SPIN_XU_COUNTS[0][RandomUtil.nextInt(SPIN_XU_COUNTS[1])];
                     if (i == luckyIndex) {
-                        us().updateXu(quantity);
+                        us(session).updateXu(quantity);
                     }
                 }
                 case 2 -> {
                     quantity = SPIN_XP_COUNTS[0][RandomUtil.nextInt(SPIN_XP_COUNTS[1])];
                     if (i == luckyIndex) {
-                        us().updateXp(quantity);
+                        us(session).updateXp(quantity);
                     }
                 }
             }
@@ -96,8 +94,8 @@ public class SpinMessageHandler extends BaseMessageHandler {
         }
         ds.writeByte(luckyIndex);
         ds.flush();
-        sendMessage(ms);
+        sendMessage(session, ms);
 
-        lastSpinTime = currentTime;
+        session.setLastSpinTime(currentTime);
     }
 }

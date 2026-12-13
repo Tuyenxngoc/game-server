@@ -88,9 +88,9 @@ class MissionSystemCoreTest {
     }
 
     private MissionMessageHandler newHandler(User user) {
-        return new MissionMessageHandler(null, recordingSender) {
+        return new MissionMessageHandler(recordingSender) {
             @Override
-            protected User us() {
+            protected User us(Session session) {
                 return user;
             }
         };
@@ -275,7 +275,7 @@ class MissionSystemCoreTest {
         user.getMissionLevel()[5] = 0; // corrupted 0 must not crash, treated as Lv 1
 
         MissionMessageHandler handler = newHandler(user);
-        handler.handleGetMissions(requestAction((byte) 0, null));
+        handler.handleGetMissions(null, requestAction((byte) 0, null));
 
         assertEquals(1, sentMessages.size());
         List<SentMissionEntry> entries = parseMissionList(sentMessages.getFirst());
@@ -308,7 +308,7 @@ class MissionSystemCoreTest {
         MissionMessageHandler handler = newHandler(user);
 
         // Claim Lv 1 (id = 1)
-        handler.handleGetMissions(requestAction((byte) 1, (byte) 1));
+        handler.handleGetMissions(null, requestAction((byte) 1, (byte) 1));
         assertEquals((byte) 2, user.getMissionLevel()[0]);
         assertEquals(100, user.getXu());
         assertEquals(1, user.getLuong());
@@ -334,12 +334,12 @@ class MissionSystemCoreTest {
 
         // Claim Lv 2 (id = 2)
         sentMessages.clear();
-        handler.handleGetMissions(requestAction((byte) 1, (byte) 2));
+        handler.handleGetMissions(null, requestAction((byte) 1, (byte) 2));
         assertEquals((byte) 3, user.getMissionLevel()[0]);
 
         // Claim Lv 3 (id = 3) -> level becomes 4 and mission disappears from list
         sentMessages.clear();
-        handler.handleGetMissions(requestAction((byte) 1, (byte) 3));
+        handler.handleGetMissions(null, requestAction((byte) 1, (byte) 3));
         assertEquals((byte) 4, user.getMissionLevel()[0]);
         assertEquals(1600, user.getXu());
         assertEquals(16, user.getLuong());
@@ -355,7 +355,7 @@ class MissionSystemCoreTest {
 
         // Re-claiming Lv 3 must report MISSION_COMPLETED and not award anything again
         sentMessages.clear();
-        handler.handleGetMissions(requestAction((byte) 1, (byte) 3));
+        handler.handleGetMissions(null, requestAction((byte) 1, (byte) 3));
         assertEquals((byte) 4, user.getMissionLevel()[0]);
         assertEquals(1600, user.getXu());
         assertTrue(sentMessages.stream().noneMatch(m -> m.getCommand() == Cmd.MISSISON));
@@ -373,24 +373,24 @@ class MissionSystemCoreTest {
         MissionMessageHandler handler = newHandler(user);
 
         // 1. Unknown missionId
-        handler.handleGetMissions(requestAction((byte) 1, (byte) 99));
+        handler.handleGetMissions(null, requestAction((byte) 1, (byte) 99));
         assertEquals(GameString.MISSION_NOT_FOUND, readMoneyError(sentMessages.getFirst()));
 
         // 2. Mission type out of user array bounds (no ArrayIndexOutOfBoundsException)
         sentMessages.clear();
-        handler.handleGetMissions(requestAction((byte) 1, (byte) 16));
+        handler.handleGetMissions(null, requestAction((byte) 1, (byte) 16));
         assertEquals(GameString.MISSION_NOT_FOUND, readMoneyError(sentMessages.getFirst()));
 
         // 3. Incomplete progress
         sentMessages.clear();
-        handler.handleGetMissions(requestAction((byte) 1, (byte) 1));
+        handler.handleGetMissions(null, requestAction((byte) 1, (byte) 1));
         assertEquals(GameString.MISSION_NOT_COMPLETED, readMoneyError(sentMessages.getFirst()));
         assertEquals((byte) 1, user.getMissionLevel()[0]);
 
         // 4. Level skip attempt (progress >= Lv 2 req, still at Lv 1, tries claiming Lv 2)
         sentMessages.clear();
         user.getMission()[0] = 500;
-        handler.handleGetMissions(requestAction((byte) 1, (byte) 2));
+        handler.handleGetMissions(null, requestAction((byte) 1, (byte) 2));
         assertEquals(GameString.MISSION_NOT_COMPLETED, readMoneyError(sentMessages.getFirst()));
         assertEquals((byte) 1, user.getMissionLevel()[0]);
 
@@ -398,7 +398,7 @@ class MissionSystemCoreTest {
         sentMessages.clear();
         user.getMissionLevel()[0] = 2;
         user.getMission()[0] = 0;
-        handler.handleGetMissions(requestAction((byte) 1, (byte) 1));
+        handler.handleGetMissions(null, requestAction((byte) 1, (byte) 1));
         assertEquals(GameString.MISSION_COMPLETED, readMoneyError(sentMessages.getFirst()));
     }
 
@@ -410,7 +410,7 @@ class MissionSystemCoreTest {
         user.resetDirtyState();
 
         MissionMessageHandler handler = newHandler(user);
-        handler.handleGetMissions(requestAction((byte) 1, (byte) 1));
+        handler.handleGetMissions(null, requestAction((byte) 1, (byte) 1));
 
         assertEquals((byte) 2, user.getMissionLevel()[0]);
         assertTrue(user.isDirty(), "Claiming a mission with 0 currency/xp rewards must still mark user dirty");
@@ -424,14 +424,14 @@ class MissionSystemCoreTest {
         MissionMessageHandler handler = newHandler(user);
 
         // Unknown action = 2 must NOT fall through to missionComplete
-        handler.handleGetMissions(requestAction((byte) 2, (byte) 1));
+        handler.handleGetMissions(null, requestAction((byte) 2, (byte) 1));
         assertTrue(sentMessages.isEmpty());
         assertEquals((byte) 1, user.getMissionLevel()[0]);
 
         // Non-WAITING state must be ignored
         user.setState(UserState.FIGHTING);
-        handler.handleGetMissions(requestAction((byte) 0, null));
-        handler.handleGetMissions(requestAction((byte) 1, (byte) 1));
+        handler.handleGetMissions(null, requestAction((byte) 0, null));
+        handler.handleGetMissions(null, requestAction((byte) 1, (byte) 1));
         assertTrue(sentMessages.isEmpty());
         assertEquals((byte) 1, user.getMissionLevel()[0]);
     }

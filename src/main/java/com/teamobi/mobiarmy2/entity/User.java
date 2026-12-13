@@ -64,7 +64,7 @@ public class User {
     private Set<Integer> friends;
     private Map<Byte, SpecialItemChest> specialItemChest;
     private Map<Integer, EquipmentChest> equipmentChest;
-    private FightWait fightWait;
+    private volatile FightWait fightWait;
     private TrainingManager trainingManager;
     private boolean bot;
     private volatile long mutationVersion = 0;
@@ -73,6 +73,25 @@ public class User {
     public User(Session session, MessageSender messageSender) {
         this.session = session;
         this.messageSender = messageSender;
+    }
+
+    public synchronized int addFriend(int friendId, int maxFriends) {
+        if (friends.size() >= maxFriends) {
+            return 2;
+        }
+        if (!friends.add(friendId)) {
+            return 1;
+        }
+        markDirty();
+        return 0;
+    }
+
+    public synchronized boolean removeFriend(int friendId) {
+        boolean removed = friends.remove(friendId);
+        if (removed) {
+            markDirty();
+        }
+        return removed;
     }
 
     public synchronized void markDirty() {

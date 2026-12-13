@@ -612,16 +612,17 @@ public class FightWait {
         }
     }
 
-    public synchronized void leaveTeam(int userId) {
+    public synchronized java.util.concurrent.Future<?> leaveTeam(int userId) {
         giftBoxService.cancelForPlayer(userId);
+        java.util.concurrent.Future<?> leaveFuture = java.util.concurrent.CompletableFuture.completedFuture(null);
         if (started) {
-            // Gửi bất đồng bộ sang luồng trận đấu, không gọi .get() để tránh deadlock với handleKickPlayer()
-            fightManager.leaveGame(userId);
+            // Gửi bất đồng bộ sang luồng trận đấu, không gọi .get() trong lock FightWait để tránh deadlock với handleKickPlayer()
+            leaveFuture = fightManager.leaveGame(userId);
         }
 
         int index = getUserIndexByUserId(userId);
         if (index == -1) {
-            return;
+            return leaveFuture;
         }
 
         handleUserRemoval(index);
@@ -634,6 +635,7 @@ public class FightWait {
             }
             notifyPlayerLeave(userId);
         }
+        return leaveFuture;
     }
 
     public void chatMessage(int userId, String message) {

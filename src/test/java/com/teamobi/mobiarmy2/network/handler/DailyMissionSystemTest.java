@@ -138,9 +138,9 @@ class DailyMissionSystemTest {
     }
 
     private MissionMessageHandler newHandler(User user, AtomicReference<LocalDate> clock) {
-        return new MissionMessageHandler(null, recordingSender) {
+        return new MissionMessageHandler(recordingSender) {
             @Override
-            protected User us() {
+            protected User us(Session session) {
                 return user;
             }
 
@@ -258,7 +258,7 @@ class DailyMissionSystemTest {
         MissionMessageHandler handler = newHandler(user, clock);
 
         // Action 0: assigns 2 daily missions on top (negative IDs), permanent mission below (positive ID)
-        handler.handleGetMissions(requestAction((byte) 0, null));
+        handler.handleGetMissions(null, requestAction((byte) 0, null));
         List<SentMissionEntry> initial = parseMissionList(sentMessages.getFirst());
         assertEquals(3, initial.size());
         assertTrue(initial.get(0).id() < 0, "Daily missions must come first with negative protocol IDs");
@@ -267,7 +267,7 @@ class DailyMissionSystemTest {
 
         // Trying to claim incomplete daily mission -> MISSION_NOT_COMPLETED
         sentMessages.clear();
-        handler.handleGetMissions(requestAction((byte) 1, (byte) -1));
+        handler.handleGetMissions(null, requestAction((byte) 1, (byte) -1));
         assertEquals(GameString.MISSION_NOT_COMPLETED, readMoneyError(sentMessages.getFirst()));
 
         // Progress daily mission 1 (WIN_MATCH) beyond cap -> clamps at 2
@@ -278,7 +278,7 @@ class DailyMissionSystemTest {
 
         // Claim daily mission 1 (protocolId = -1)
         sentMessages.clear();
-        handler.handleGetMissions(requestAction((byte) 1, (byte) -1));
+        handler.handleGetMissions(null, requestAction((byte) 1, (byte) -1));
         assertEquals(1000, user.getXu());
         assertEquals(2, user.getLuong());
         assertEquals(500, user.getCurrentXp(), "Daily mission XP must not be multiplied by x2 XP");
@@ -300,13 +300,13 @@ class DailyMissionSystemTest {
 
         // Duplicate claim of daily mission -1 -> MISSION_COMPLETED, no duplicate rewards
         sentMessages.clear();
-        handler.handleGetMissions(requestAction((byte) 1, (byte) -1));
+        handler.handleGetMissions(null, requestAction((byte) 1, (byte) -1));
         assertEquals(GameString.MISSION_COMPLETED, readMoneyError(sentMessages.getFirst()));
         assertEquals(1000, user.getXu());
 
         // Claiming unassigned or invalid negative ID -> MISSION_NOT_FOUND
         sentMessages.clear();
-        handler.handleGetMissions(requestAction((byte) 1, (byte) -99));
+        handler.handleGetMissions(null, requestAction((byte) 1, (byte) -99));
         assertEquals(GameString.MISSION_NOT_FOUND, readMoneyError(sentMessages.getFirst()));
     }
 
@@ -328,7 +328,7 @@ class DailyMissionSystemTest {
 
         // Clock crosses midnight -> Day 2 while user stays online
         clock.set(day2);
-        handler.handleGetMissions(requestAction((byte) 1, (byte) -1));
+        handler.handleGetMissions(null, requestAction((byte) 1, (byte) -1));
         assertEquals(GameString.MISSION_NOT_COMPLETED, readMoneyError(sentMessages.getFirst()),
                 "After midnight rollover, yesterday's progress must be reset");
         assertEquals(0, user.getXu());
@@ -337,7 +337,7 @@ class DailyMissionSystemTest {
 
         // Listing missions on Day 2 shows both missions fresh at 0 progress
         sentMessages.clear();
-        handler.handleGetMissions(requestAction((byte) 0, null));
+        handler.handleGetMissions(null, requestAction((byte) 0, null));
         List<SentMissionEntry> day2List = parseMissionList(sentMessages.getFirst());
         assertEquals(2, day2List.size());
         for (SentMissionEntry entry : day2List) {
@@ -413,26 +413,23 @@ class DailyMissionSystemTest {
         }
         user.getSpecialItemChest().put((byte) 0, new SpecialItemChest((short) 10, SpecialItemManager.getSpecialItemById((byte) 0)));
 
+        Session invSession = new Session(1L, null, null, 16);
+        invSession.setUser(user);
         AtomicInteger roll = new AtomicInteger(99); // fail first
-        InventoryMessageHandler invHandler = new InventoryMessageHandler(null, recordingSender, null, null) {
-            @Override
-            protected User us() {
-                return user;
-            }
-
+        InventoryMessageHandler invHandler = new InventoryMessageHandler(recordingSender, null, null) {
             @Override
             protected int nextGemUpgradeRoll() {
                 return roll.get();
             }
         };
 
-        invHandler.imbueGem(selectGem((byte) 0, 5));
-        invHandler.imbueGem(confirmGem());
+        invHandler.imbueGem(invSession, selectGem((byte) 0, 5));
+        invHandler.imbueGem(invSession, confirmGem());
         assertEquals(0, progressFor(user, (byte) 4), "Failed gem upgrade must NOT credit UPGRADE_GEM");
 
         roll.set(0); // succeed
-        invHandler.imbueGem(selectGem((byte) 0, 5));
-        invHandler.imbueGem(confirmGem());
+        invHandler.imbueGem(invSession, selectGem((byte) 0, 5));
+        invHandler.imbueGem(invSession, confirmGem());
         assertEquals(1, progressFor(user, (byte) 4), "Successful gem upgrade (any level) must credit UPGRADE_GEM");
 
         // Bot never gets daily state

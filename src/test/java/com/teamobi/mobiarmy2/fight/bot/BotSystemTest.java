@@ -216,7 +216,7 @@ class BotSystemTest {
             public byte getWindY() { return windY; }
             public void doNextTurn() { onNextTurn.run(); }
             public Player getPlayerTurn() { return players[0]; }
-            public void leaveGame(int userId) {}
+            public java.util.concurrent.Future<?> leaveGame(int userId) { return java.util.concurrent.CompletableFuture.completedFuture(null); }
             public void handlePlayerMove(int userId, short x, short y) {}
             public void skipTurn(int userId) {}
             public void updatePlayerCoordinates(int userId, short x, short y) {}

@@ -29,17 +29,16 @@ public class ShopMessageHandler extends BaseMessageHandler {
     private final HikariCPManager hikariCPManager;
     private final UserPersistenceService userPersistenceService;
 
-    public ShopMessageHandler(Session session,
-                              UserCharacterDAO userCharacterDAO,
+    public ShopMessageHandler(UserCharacterDAO userCharacterDAO,
                               HikariCPManager hikariCPManager,
                               UserPersistenceService userPersistenceService) {
-        super(session);
+        super();
         this.userCharacterDAO = userCharacterDAO;
         this.hikariCPManager = hikariCPManager;
         this.userPersistenceService = userPersistenceService;
     }
 
-    public void handlePurchaseItem(Message ms) throws IOException {
+    public void handlePurchaseItem(Session session, Message ms) throws IOException {
         DataInputStream dis = ms.reader();
         byte unit = dis.readByte();
         byte itemIndex = dis.readByte();
@@ -47,7 +46,7 @@ public class ShopMessageHandler extends BaseMessageHandler {
         if (quantity <= 0 || itemIndex < 0 || itemIndex >= FightItemManager.FIGHT_ITEMS.size()) {
             return;
         }
-        if (us().getFightItems()[itemIndex] + quantity > GameConstants.MAX_FIGHT_ITEM_QUANTITY) {
+        if (us(session).getFightItems()[itemIndex] + quantity > GameConstants.MAX_FIGHT_ITEM_QUANTITY) {
             return;
         }
         if (unit == 0) {
@@ -56,43 +55,43 @@ public class ShopMessageHandler extends BaseMessageHandler {
                 return;
             }
             int total = unitPrice * quantity;
-            if (us().getXu() < total || total <= 0) {
+            if (us(session).getXu() < total || total <= 0) {
                 return;
             }
-            us().updateXu(-total);
+            us(session).updateXu(-total);
         } else {
             int unitPrice = FightItemManager.FIGHT_ITEMS.get(itemIndex).getBuyLuong();
             if (unitPrice <= 0) {
                 return;
             }
             int total = unitPrice * quantity;
-            if (us().getLuong() < total || total <= 0) {
+            if (us(session).getLuong() < total || total <= 0) {
                 return;
             }
-            us().updateLuong(-total);
+            us(session).updateLuong(-total);
         }
-        us().updateFightItems(itemIndex, quantity);
+        us(session).updateFightItems(itemIndex, quantity);
         ms = new Message(Cmd.BUY_ITEM);
         DataOutputStream ds = ms.writer();
         ds.writeByte(1);
         ds.writeByte(itemIndex);
-        ds.writeByte(us().getFightItems()[itemIndex]);
-        ds.writeInt(us().getXu());
-        ds.writeInt(us().getLuong());
+        ds.writeByte(us(session).getFightItems()[itemIndex]);
+        ds.writeInt(us(session).getXu());
+        ds.writeInt(us(session).getLuong());
         ds.flush();
-        sendMessage(ms);
-        messageSender.sendServerMessage(us(), GameString.PURCHASE_SUCCESS);
+        sendMessage(session, ms);
+        messageSender.sendServerMessage(us(session), GameString.PURCHASE_SUCCESS);
     }
 
-    public void handleBuyCharacter(Message ms) throws IOException {
+    public void handleBuyCharacter(Session session, Message ms) throws IOException {
         DataInputStream dis = ms.reader();
         byte index = dis.readByte();
         byte unit = dis.readByte();
-        if (index < 0 || index >= us().getOwnedCharacters().length - 3) {
+        if (index < 0 || index >= us(session).getOwnedCharacters().length - 3) {
             return;
         }
         index += 3;
-        if (us().getOwnedCharacters()[index]) {
+        if (us(session).getOwnedCharacters()[index]) {
             return;
         }
         Character character = CharacterManager.CHARACTERS.get(index);
@@ -102,69 +101,69 @@ public class ShopMessageHandler extends BaseMessageHandler {
             if (character.getPriceXu() <= 0) {
                 return;
             }
-            if (us().getXu() < character.getPriceXu()) {
-                messageSender.sendServerMessage(us(), GameString.INSUFFICIENT_FUNDS);
+            if (us(session).getXu() < character.getPriceXu()) {
+                messageSender.sendServerMessage(us(session), GameString.INSUFFICIENT_FUNDS);
                 return;
             }
             price = character.getPriceXu();
-            us().updateXu(-price);
+            us(session).updateXu(-price);
         } else {
             if (character.getPriceLuong() <= 0) {
                 return;
             }
-            if (us().getLuong() < character.getPriceLuong()) {
-                messageSender.sendServerMessage(us(), GameString.INSUFFICIENT_FUNDS);
+            if (us(session).getLuong() < character.getPriceLuong()) {
+                messageSender.sendServerMessage(us(session), GameString.INSUFFICIENT_FUNDS);
                 return;
             }
             price = character.getPriceLuong();
-            us().updateLuong(-price);
+            us(session).updateLuong(-price);
         }
 
         final byte characterIndex = index;
-        long versionAfterDeduct = us().getMutationVersion();
+        long versionAfterDeduct = us(session).getMutationVersion();
         AtomicReference<UserCharacterDTO> createdCharacter = new AtomicReference<>();
         boolean success = hikariCPManager.transaction(connection -> {
-            userCharacterDAO.create(connection, us().getUserId(), characterIndex);
-            UserCharacterDTO dto = userCharacterDAO.findByUserIdAndCharacterId(connection, us().getUserId(), characterIndex);
+            userCharacterDAO.create(connection, us(session).getUserId(), characterIndex);
+            UserCharacterDTO dto = userCharacterDAO.findByUserIdAndCharacterId(connection, us(session).getUserId(), characterIndex);
             if (dto == null) {
                 throw new java.sql.SQLException("Failed to load newly created character " + characterIndex);
             }
             createdCharacter.set(dto);
-            userPersistenceService.saveUser(connection, us());
+            userPersistenceService.saveUser(connection, us(session));
         });
 
         if (!success) {
             // Rollback in-memory deduction if DB transaction failed
             if (buyWithXu) {
-                us().updateXu(price);
+                us(session).updateXu(price);
             } else {
-                us().updateLuong(price);
+                us(session).updateLuong(price);
             }
-            messageSender.sendServerMessage(us(), GameString.SERVER_ERROR);
+            messageSender.sendServerMessage(us(session), GameString.SERVER_ERROR);
             return;
         }
 
-        us().markSaved(versionAfterDeduct);
+        us(session).markSaved(versionAfterDeduct);
         UserCharacterDTO userCharacterDTO = createdCharacter.get();
-        us().getLevels()[index] = userCharacterDTO.getLevel();
-        us().getXps()[index] = userCharacterDTO.getXp();
-        us().getPoints()[index] = userCharacterDTO.getPoints();
-        us().getAddedPoints()[index] = userCharacterDTO.getAdditionalPoints();
-        us().getUserCharacterIds()[index] = userCharacterDTO.getUserCharacterId();
-        us().getOwnedCharacters()[index] = true;
-        us().getEquipData()[index] = userCharacterDTO.getData();
+        us(session).getLevels()[index] = userCharacterDTO.getLevel();
+        us(session).getXps()[index] = userCharacterDTO.getXp();
+        us(session).getPoints()[index] = userCharacterDTO.getPoints();
+        us(session).getAddedPoints()[index] = userCharacterDTO.getAdditionalPoints();
+        us(session).getUserCharacterIds()[index] = userCharacterDTO.getUserCharacterId();
+        us(session).getOwnedCharacters()[index] = true;
+        us(session).getEquipData()[index] = userCharacterDTO.getData();
 
         ms = new Message(Cmd.BUY_GUN);
         DataOutputStream ds = ms.writer();
         ds.writeByte(index - 3);
         ds.flush();
-        sendMessage(ms);
+        sendMessage(session, ms);
     }
 
-    public void handleSendShopEquipments() throws IOException {
+    public void handleSendShopEquipments(Session session) throws IOException {
         Message ms = CacheManager.cachedShopEquipments;
         if (ms != null) {
-            sendMessage(ms);
+            sendMessage(session, ms);
             return;
         }
 
@@ -187,34 +186,34 @@ public class ShopMessageHandler extends BaseMessageHandler {
 
         CacheManager.cachedShopEquipments = ms;
 
-        sendMessage(ms);
+        sendMessage(session, ms);
     }
 
-    public void handleSpecialItemShop(Message ms) throws IOException {
-        if (us().isNotWaiting()) {
+    public void handleSpecialItemShop(Session session, Message ms) throws IOException {
+        if (us(session).isNotWaiting()) {
             return;
         }
         DataInputStream dis = ms.reader();
         byte type = dis.readByte();
         if (type == 0) {
-            sendSpecialItem();
+            sendSpecialItem(session);
         } else {
             byte unit = dis.readByte();
             byte itemId = dis.readByte();
             byte quantity = dis.readByte();
-            purchaseSpecialItem(unit, itemId, quantity);
+            purchaseSpecialItem(session, unit, itemId, quantity);
         }
     }
 
-    private void purchaseSpecialItem(byte unit, byte itemId, byte quantity) {
+    private void purchaseSpecialItem(Session session, byte unit, byte itemId, byte quantity) {
         // Kiểm tra số lượng mua hợp lệ
         if (quantity < 1) {
             return;
         }
 
         // Kiểm tra số lượng đang có trong rương
-        if (us().getInventorySpecialItemCount(itemId) + quantity > GameConstants.MAX_SPECIAL_ITEM_SLOTS) {
-            messageSender.sendServerMessage(us(), GameString.CHEST_MAXIMUM_REACHED);
+        if (us(session).getInventorySpecialItemCount(itemId) + quantity > GameConstants.MAX_SPECIAL_ITEM_SLOTS) {
+            messageSender.sendServerMessage(us(session), GameString.CHEST_MAXIMUM_REACHED);
             return;
         }
 
@@ -225,66 +224,66 @@ public class ShopMessageHandler extends BaseMessageHandler {
 
         // Giới hạn số lần mua vật liệu
         if (item.isMaterial()) {
-            if (us().getMaterialsPurchased() >= MAX_MATERIAL_PURCHASE_LIMIT) {
-                messageSender.sendServerMessage(us(), GameString.MATERIAL_PURCHASE_LIMIT);
+            if (us(session).getMaterialsPurchased() >= MAX_MATERIAL_PURCHASE_LIMIT) {
+                messageSender.sendServerMessage(us(session), GameString.MATERIAL_PURCHASE_LIMIT);
                 return;
-            } else if (us().getMaterialsPurchased() + quantity > MAX_MATERIAL_PURCHASE_LIMIT) {
-                messageSender.sendServerMessage(us(), GameString.createMaterialPurchaseLimitMessage(
-                        MAX_MATERIAL_PURCHASE_LIMIT - us().getMaterialsPurchased()));
+            } else if (us(session).getMaterialsPurchased() + quantity > MAX_MATERIAL_PURCHASE_LIMIT) {
+                messageSender.sendServerMessage(us(session), GameString.createMaterialPurchaseLimitMessage(
+                        MAX_MATERIAL_PURCHASE_LIMIT - us(session).getMaterialsPurchased()));
                 return;
             }
         }
 
         if (unit == 0) {//Mua bằng xu
             int totalPrice = quantity * item.getPriceXu();
-            if (us().getXu() < totalPrice) {
-                messageSender.sendServerMessage(us(), GameString.INSUFFICIENT_FUNDS);
+            if (us(session).getXu() < totalPrice) {
+                messageSender.sendServerMessage(us(session), GameString.INSUFFICIENT_FUNDS);
                 return;
             }
-            us().updateXu(-totalPrice);
+            us(session).updateXu(-totalPrice);
         } else {//Mua bằng lượng
             int totalPrice = quantity * item.getPriceLuong();
-            if (us().getLuong() < totalPrice) {
-                messageSender.sendServerMessage(us(), GameString.INSUFFICIENT_FUNDS);
+            if (us(session).getLuong() < totalPrice) {
+                messageSender.sendServerMessage(us(session), GameString.INSUFFICIENT_FUNDS);
                 return;
             }
-            us().updateLuong(-totalPrice);
+            us(session).updateLuong(-totalPrice);
         }
 
         //Xử lý khi mua item đặc biệt
-        boolean saveItem = handleSpecialItemPurchase(itemId);
+        boolean saveItem = handleSpecialItemPurchase(session, itemId);
 
         if (saveItem) {
             //Tạo item mới
             SpecialItemChest newItem = new SpecialItemChest(quantity, item);
 
             //Thêm vào rương đồ
-            us().updateInventory(null, null, List.of(newItem), null);
+            us(session).updateInventory(null, null, List.of(newItem), null);
         }
 
         //Cập nhật số lượng mua nếu là vật liệu
         if (item.isMaterial()) {
-            us().incrementMaterialsPurchased(quantity);
+            us(session).incrementMaterialsPurchased(quantity);
         }
 
         //Gửi thông báo mua thành công
-        messageSender.sendServerMessage(us(), GameString.PURCHASE_SUCCESS);
+        messageSender.sendServerMessage(us(session), GameString.PURCHASE_SUCCESS);
     }
 
-    private boolean handleSpecialItemPurchase(byte itemId) {
+    private boolean handleSpecialItemPurchase(Session session, byte itemId) {
         if (itemId == 50) {
-            us().resetPoints();
-            us().sendCharacterInfo();
+            us(session).resetPoints();
+            us(session).sendCharacterInfo();
             return false;
         }
 
         return true;
     }
 
-    private void sendSpecialItem() throws IOException {
+    private void sendSpecialItem(Session session) throws IOException {
         Message ms = CacheManager.cachedSpecialItemShop;
         if (ms != null) {
-            sendMessage(ms);
+            sendMessage(session, ms);
             return;
         }
 
@@ -307,6 +306,6 @@ public class ShopMessageHandler extends BaseMessageHandler {
 
         CacheManager.cachedSpecialItemShop = ms;
 
-        sendMessage(ms);
+        sendMessage(session, ms);
     }
 }

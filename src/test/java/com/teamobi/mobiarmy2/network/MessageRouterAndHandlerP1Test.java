@@ -2,13 +2,12 @@ package com.teamobi.mobiarmy2.network;
 
 import com.teamobi.mobiarmy2.app.ApplicationContext;
 import com.teamobi.mobiarmy2.constant.Cmd;
+import com.teamobi.mobiarmy2.constant.UserAction;
 import com.teamobi.mobiarmy2.constant.UserState;
 import com.teamobi.mobiarmy2.entity.FightItem;
 import com.teamobi.mobiarmy2.entity.User;
 import com.teamobi.mobiarmy2.network.codec.MessageEncoder;
-import com.teamobi.mobiarmy2.network.handler.FightManagerMessageHandler;
-import com.teamobi.mobiarmy2.network.handler.FightWaitMessageHandler;
-import com.teamobi.mobiarmy2.network.handler.ShopMessageHandler;
+import com.teamobi.mobiarmy2.network.handler.*;
 import com.teamobi.mobiarmy2.server.FightItemManager;
 import io.netty.buffer.ByteBuf;
 import io.netty.channel.embedded.EmbeddedChannel;
@@ -17,7 +16,9 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import java.io.DataOutputStream;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -29,93 +30,141 @@ class MessageRouterAndHandlerP1Test {
         ApplicationContext.getInstance().registerBean(MessageSender.class, new MessageSender(null));
     }
 
+    private static MessageRouter createFullSingletonRouter() {
+        return new MessageRouter(
+                new AuthMessageHandler(null, null, null, null, null, null, null, null),
+                new ClanMessageHandler(null),
+                new FriendMessageHandler(null, null),
+                new ShopMessageHandler(null, null, null),
+                new ResourceMessageHandler(null),
+                new MissionMessageHandler(),
+                new FormulaMessageHandler(),
+                new RoomMessageHandler(null),
+                new FightWaitMessageHandler(null, null),
+                new FightManagerMessageHandler(null),
+                new InventoryMessageHandler(null, null),
+                new LeaderboardMessageHandler(null),
+                new SpinMessageHandler(),
+                new PaymentMessageHandler(null, null, null, null),
+                new CharacterMessageHandler()
+        );
+    }
+
     @Test
     void routerEnforcesAllowedUserStatesCentrally() {
         EmbeddedChannel channel = new EmbeddedChannel();
         try {
-            Session session = new Session(1L, channel, null, 16);
+            MessageRouter router = createFullSingletonRouter();
+            Session session = new Session(1L, channel, router, 16);
             User user = new User(session, null);
             user.setUserId(10);
             user.setLogged(true);
             session.setUser(user);
 
-            MessageRouter router = new MessageRouter(session, null);
+            assertTrue(router.getRegisteredRouteCount() >= 70, "All game commands should be registered in dispatch table");
 
             // WAITING: lobby/shop/join allowed, combat & room controls rejected
             user.setState(UserState.WAITING);
-            assertTrue(router.isStateAllowed(Cmd.JOIN_ANY_BOARD));
-            assertTrue(router.isStateAllowed(Cmd.BUY_EQUIP));
-            assertTrue(router.isStateAllowed(Cmd.BUY_ITEM));
-            assertTrue(router.isStateAllowed(Cmd.RULET));
-            assertFalse(router.isStateAllowed(Cmd.FIRE_ARMY));
-            assertFalse(router.isStateAllowed(Cmd.READY));
-            assertFalse(router.isStateAllowed(Cmd.GET_LUCKYGIFT));
+            assertTrue(router.isStateAllowed(session, Cmd.JOIN_ANY_BOARD));
+            assertTrue(router.isStateAllowed(session, Cmd.BUY_EQUIP));
+            assertTrue(router.isStateAllowed(session, Cmd.BUY_ITEM));
+            assertTrue(router.isStateAllowed(session, Cmd.RULET));
+            assertFalse(router.isStateAllowed(session, Cmd.FIRE_ARMY));
+            assertFalse(router.isStateAllowed(session, Cmd.READY));
+            assertFalse(router.isStateAllowed(session, Cmd.GET_LUCKYGIFT));
 
             // WAIT_FIGHT: room controls + BUY_ITEM allowed, JOIN_ANY_BOARD & BUY_EQUIP & FIRE_ARMY rejected
             user.setState(UserState.WAIT_FIGHT);
-            assertTrue(router.isStateAllowed(Cmd.READY));
-            assertTrue(router.isStateAllowed(Cmd.BUY_ITEM));
-            assertTrue(router.isStateAllowed(Cmd.CHAT_TO_BOARD));
-            assertTrue(router.isStateAllowed(Cmd.GET_LUCKYGIFT));
-            assertFalse(router.isStateAllowed(Cmd.JOIN_ANY_BOARD));
-            assertFalse(router.isStateAllowed(Cmd.BUY_EQUIP));
-            assertFalse(router.isStateAllowed(Cmd.FIRE_ARMY));
+            assertTrue(router.isStateAllowed(session, Cmd.READY));
+            assertTrue(router.isStateAllowed(session, Cmd.BUY_ITEM));
+            assertTrue(router.isStateAllowed(session, Cmd.CHAT_TO_BOARD));
+            assertTrue(router.isStateAllowed(session, Cmd.GET_LUCKYGIFT));
+            assertFalse(router.isStateAllowed(session, Cmd.JOIN_ANY_BOARD));
+            assertFalse(router.isStateAllowed(session, Cmd.BUY_EQUIP));
+            assertFalse(router.isStateAllowed(session, Cmd.FIRE_ARMY));
 
             // FIGHTING: combat + board chat/leave/gift allowed, shop/spin/room-join rejected
             user.setState(UserState.FIGHTING);
-            assertTrue(router.isStateAllowed(Cmd.FIRE_ARMY));
-            assertTrue(router.isStateAllowed(Cmd.MOVE_ARMY));
-            assertTrue(router.isStateAllowed(Cmd.CHAT_TO_BOARD));
-            assertTrue(router.isStateAllowed(Cmd.GET_LUCKYGIFT));
-            assertFalse(router.isStateAllowed(Cmd.BUY_ITEM));
-            assertFalse(router.isStateAllowed(Cmd.BUY_EQUIP));
-            assertFalse(router.isStateAllowed(Cmd.RULET));
-            assertFalse(router.isStateAllowed(Cmd.READY));
+            assertTrue(router.isStateAllowed(session, Cmd.FIRE_ARMY));
+            assertTrue(router.isStateAllowed(session, Cmd.MOVE_ARMY));
+            assertTrue(router.isStateAllowed(session, Cmd.CHAT_TO_BOARD));
+            assertTrue(router.isStateAllowed(session, Cmd.GET_LUCKYGIFT));
+            assertFalse(router.isStateAllowed(session, Cmd.BUY_ITEM));
+            assertFalse(router.isStateAllowed(session, Cmd.BUY_EQUIP));
+            assertFalse(router.isStateAllowed(session, Cmd.RULET));
+            assertFalse(router.isStateAllowed(session, Cmd.READY));
 
             // TRAINING: training shoot allowed, combat & shop rejected
             user.setState(UserState.TRAINING);
-            assertTrue(router.isStateAllowed(Cmd.TRAININGSHOOT));
-            assertTrue(router.isStateAllowed(Cmd.TRAINING));
-            assertFalse(router.isStateAllowed(Cmd.FIRE_ARMY));
-            assertFalse(router.isStateAllowed(Cmd.GET_LUCKYGIFT));
+            assertTrue(router.isStateAllowed(session, Cmd.TRAININGSHOOT));
+            assertTrue(router.isStateAllowed(session, Cmd.TRAINING));
+            assertFalse(router.isStateAllowed(session, Cmd.FIRE_ARMY));
+            assertFalse(router.isStateAllowed(session, Cmd.GET_LUCKYGIFT));
         } finally {
             channel.finishAndReleaseAll();
         }
     }
 
     @Test
-    void routerClosesSessionAfterMalformedPayloadThreshold() {
-        EmbeddedChannel channel = new EmbeddedChannel();
+    void routerClosesSessionAfterMalformedPayloadThresholdAndIsolatesPerSessionCounts() {
+        EmbeddedChannel ch1 = new EmbeddedChannel();
+        EmbeddedChannel ch2 = new EmbeddedChannel();
         try {
-            Session session = new Session(2L, channel, null, 16);
-            User user = new User(session, null);
-            user.setUserId(20);
-            user.setState(UserState.FIGHTING);
-            user.setLogged(true);
-            session.setUser(user);
-
-            MessageRouter router = new MessageRouter(session, null);
             AtomicInteger calls = new AtomicInteger(0);
-            router.setFightManagerMessageHandler(new FightManagerMessageHandler(session, null) {
-                @Override
-                public void handleCheckCross(Message ms) throws java.io.IOException {
-                    calls.incrementAndGet();
-                    // Force EOFException on empty payload
-                    ms.reader().readByte();
-                }
-            });
+            MessageRouter sharedRouter = new MessageRouter(null, Map.of(
+                    Cmd.CHECK_CROSS, new MessageRouter.RouteEntry((s, ms) -> {
+                        calls.incrementAndGet();
+                        ms.reader().readByte(); // Force EOFException on empty payload
+                    }, EnumSet.of(UserState.FIGHTING))
+            ));
+
+            Session s1 = new Session(2L, ch1, sharedRouter, 16);
+            User u1 = new User(s1, null);
+            u1.setUserId(20);
+            u1.setState(UserState.FIGHTING);
+            u1.setLogged(true);
+            s1.setUser(u1);
+
+            Session s2 = new Session(3L, ch2, sharedRouter, 16);
+            User u2 = new User(s2, null);
+            u2.setUserId(21);
+            u2.setState(UserState.FIGHTING);
+            u2.setLogged(true);
+            s2.setUser(u2);
 
             for (int i = 0; i < MessageRouter.MAX_MALFORMED_PACKETS - 1; i++) {
-                router.onMessage(new Message(Cmd.CHECK_CROSS, new byte[0]));
-                assertTrue(channel.isActive(), "Channel should remain active before threshold");
+                sharedRouter.onMessage(s1, new Message(Cmd.CHECK_CROSS, new byte[0]));
+                assertTrue(ch1.isActive(), "Channel 1 should remain active before threshold");
             }
-            // 5th malformed packet closes channel
-            router.onMessage(new Message(Cmd.CHECK_CROSS, new byte[0]));
-            assertEquals(MessageRouter.MAX_MALFORMED_PACKETS, calls.get());
-            assertFalse(channel.isActive(), "Channel must close after exceeding malformed packet threshold");
+            // Session 2's own malformed packet must NOT trip Session 1, and Session 1's 5th must NOT trip Session 2
+            sharedRouter.onMessage(s2, new Message(Cmd.CHECK_CROSS, new byte[0]));
+            assertTrue(ch1.isActive());
+            assertTrue(ch2.isActive());
+
+            sharedRouter.onMessage(s1, new Message(Cmd.CHECK_CROSS, new byte[0]));
+            assertEquals(MessageRouter.MAX_MALFORMED_PACKETS + 1, calls.get());
+            assertFalse(ch1.isActive(), "Session 1 must close after exceeding malformed packet threshold");
+            assertTrue(ch2.isActive(), "Session 2 must remain unaffected by Session 1's malformed count");
         } finally {
-            channel.finishAndReleaseAll();
+            ch1.finishAndReleaseAll();
+            ch2.finishAndReleaseAll();
         }
+    }
+
+    @Test
+    void perSessionTransactionStateIsIsolatedAcrossSessions() {
+        Session s1 = new Session(10L, null, null, 16);
+        Session s2 = new Session(11L, null, null, 16);
+
+        s1.getInventoryTransactionState().setUserAction(UserAction.SELL_GEM);
+        s1.getInventoryTransactionState().setTotalTransactionAmount(9999);
+        s1.setLastSpinTime(123456L);
+        s1.setTimeSinceLeftRoom(654321L);
+
+        assertNull(s2.getInventoryTransactionState().getUserAction());
+        assertEquals(0, s2.getInventoryTransactionState().getTotalTransactionAmount());
+        assertEquals(0L, s2.getLastSpinTime());
+        assertEquals(0L, s2.getTimeSinceLeftRoom());
     }
 
     @Test
@@ -129,21 +178,19 @@ class MessageRouterAndHandlerP1Test {
             user.setFightWait(null);
             session.setUser(user);
 
-            MessageSender noopSender = new MessageSender(null);
-            FightWaitMessageHandler fwHandler = new FightWaitMessageHandler(session, null, null);
-            assertDoesNotThrow(() -> fwHandler.openLuckyGift(new Message(Cmd.GET_LUCKYGIFT, new byte[]{0})));
-            assertDoesNotThrow(() -> fwHandler.setReady(new Message(Cmd.READY, new byte[]{1})));
-            assertDoesNotThrow(() -> fwHandler.handleStartGame());
-            assertDoesNotThrow(() -> fwHandler.handleChangeTeam());
+            FightWaitMessageHandler fwHandler = new FightWaitMessageHandler(null, null);
+            assertDoesNotThrow(() -> fwHandler.openLuckyGift(session, new Message(Cmd.GET_LUCKYGIFT, new byte[]{0})));
+            assertDoesNotThrow(() -> fwHandler.setReady(session, new Message(Cmd.READY, new byte[]{1})));
+            assertDoesNotThrow(() -> fwHandler.handleStartGame(session));
+            assertDoesNotThrow(() -> fwHandler.handleChangeTeam(session));
 
             // Negative size in handleCheckCross must not throw NegativeArraySizeException
             user.setState(UserState.FIGHTING);
-            FightManagerMessageHandler fmHandler = new FightManagerMessageHandler(session, null);
-            assertDoesNotThrow(() -> fmHandler.handleCheckCross(new Message(Cmd.CHECK_CROSS, new byte[]{-1})));
-            assertDoesNotThrow(() -> fmHandler.handleCheckCross(new Message(Cmd.CHECK_CROSS, new byte[]{100})));
-            assertDoesNotThrow(() -> fmHandler.movePlayer(new Message(Cmd.MOVE_ARMY, new byte[]{0, 1, 0, 2})));
-            assertDoesNotThrow(() -> fmHandler.skipTurn());
-            assertNotNull(noopSender);
+            FightManagerMessageHandler fmHandler = new FightManagerMessageHandler(null);
+            assertDoesNotThrow(() -> fmHandler.handleCheckCross(session, new Message(Cmd.CHECK_CROSS, new byte[]{-1})));
+            assertDoesNotThrow(() -> fmHandler.handleCheckCross(session, new Message(Cmd.CHECK_CROSS, new byte[]{100})));
+            assertDoesNotThrow(() -> fmHandler.movePlayer(session, new Message(Cmd.MOVE_ARMY, new byte[]{0, 1, 0, 2})));
+            assertDoesNotThrow(() -> fmHandler.skipTurn(session));
         } finally {
             channel.finishAndReleaseAll();
         }
@@ -168,15 +215,15 @@ class MessageRouterAndHandlerP1Test {
             user.setFightItems(new byte[]{5});
             session.setUser(user);
 
-            ShopMessageHandler shopHandler = new ShopMessageHandler(session, null, null, null);
+            ShopMessageHandler shopHandler = new ShopMessageHandler(null, null, null);
 
             // quantity = -1 with buyXu = -1 used to yield total = +1 and pass!
-            shopHandler.handlePurchaseItem(new Message(Cmd.BUY_ITEM, new byte[]{0, 0, -1}));
+            shopHandler.handlePurchaseItem(session, new Message(Cmd.BUY_ITEM, new byte[]{0, 0, -1}));
             assertEquals(5000, user.getXu(), "Xu must not change on negative quantity");
             assertEquals(5, user.getFightItems()[0], "Item quantity must not change on negative quantity");
 
             // quantity = 0 must also be rejected
-            shopHandler.handlePurchaseItem(new Message(Cmd.BUY_ITEM, new byte[]{0, 0, 0}));
+            shopHandler.handlePurchaseItem(session, new Message(Cmd.BUY_ITEM, new byte[]{0, 0, 0}));
             assertEquals(5000, user.getXu());
             assertEquals(5, user.getFightItems()[0]);
         } finally {

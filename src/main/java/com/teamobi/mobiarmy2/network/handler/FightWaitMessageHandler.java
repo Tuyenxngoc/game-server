@@ -21,8 +21,8 @@ public class FightWaitMessageHandler extends BaseMessageHandler {
     private final UserDAO userDAO;
     private final ServerManager serverManager;
 
-    public FightWaitMessageHandler(Session session, UserDAO userDAO, ServerManager serverManager) {
-        super(session);
+    public FightWaitMessageHandler(UserDAO userDAO, ServerManager serverManager) {
+        super();
         this.userDAO = userDAO;
         this.serverManager = serverManager;
     }
@@ -37,17 +37,17 @@ public class FightWaitMessageHandler extends BaseMessageHandler {
         }
     }
 
-    public void openLuckyGift(Message ms) throws IOException {
-        FightWait fightWait = fw();
+    public void openLuckyGift(Session session, Message ms) throws IOException {
+        FightWait fightWait = fw(session);
         if (fightWait == null) {
             return;
         }
         byte index = ms.reader().readByte();
-        fightWait.openGiftBoxAfterFight(us().getUserId(), index);
+        fightWait.openGiftBoxAfterFight(us(session).getUserId(), index);
     }
 
-    public void handleChatMessage(Message ms) throws IOException {
-        FightWait fightWait = fw();
+    public void handleChatMessage(Session session, Message ms) throws IOException {
+        FightWait fightWait = fw(session);
         if (fightWait == null) {
             return;
         }
@@ -55,32 +55,32 @@ public class FightWaitMessageHandler extends BaseMessageHandler {
         if (message.isEmpty() || message.length() > 100) {
             return;
         }
-        if (us().getState() == UserState.WAIT_FIGHT && BotCommandHandler.tryHandle(us().getUserId(), message, fightWait)) {
+        if (us(session).getState() == UserState.WAIT_FIGHT && BotCommandHandler.tryHandle(us(session).getUserId(), message, fightWait)) {
             return;
         }
-        fightWait.chatMessage(us().getUserId(), message);
+        fightWait.chatMessage(us(session).getUserId(), message);
     }
 
-    public void handleKickPlayer(Message ms) throws IOException {
-        FightWait fightWait = fw();
+    public void handleKickPlayer(Session session, Message ms) throws IOException {
+        FightWait fightWait = fw(session);
         if (fightWait == null) {
             return;
         }
         int userId = ms.reader().readInt();
-        fightWait.kickPlayer(us().getUserId(), userId);
+        fightWait.kickPlayer(us(session).getUserId(), userId);
     }
 
-    public void setReady(Message ms) throws IOException {
-        FightWait fightWait = fw();
+    public void setReady(Session session, Message ms) throws IOException {
+        FightWait fightWait = fw(session);
         if (fightWait == null) {
             return;
         }
         boolean ready = ms.reader().readBoolean();
-        fightWait.setReady(ready, us().getUserId());
+        fightWait.setReady(ready, us(session).getUserId());
     }
 
-    public void handleSetPasswordFightWait(Message ms) throws IOException {
-        FightWait fightWait = fw();
+    public void handleSetPasswordFightWait(Session session, Message ms) throws IOException {
+        FightWait fightWait = fw(session);
         if (fightWait == null) {
             return;
         }
@@ -88,11 +88,11 @@ public class FightWaitMessageHandler extends BaseMessageHandler {
         if (password.isEmpty() || password.length() > 10 || !Utils.isAlphanumeric(password)) {
             return;
         }
-        fightWait.setPassRoom(password, us().getUserId());
+        fightWait.setPassRoom(password, us(session).getUserId());
     }
 
-    public void handleSetMoneyFightWait(Message ms) throws IOException {
-        FightWait fightWait = fw();
+    public void handleSetMoneyFightWait(Session session, Message ms) throws IOException {
+        FightWait fightWait = fw(session);
         if (fightWait == null) {
             return;
         }
@@ -100,23 +100,23 @@ public class FightWaitMessageHandler extends BaseMessageHandler {
         if (xu < 0) {
             return;
         }
-        fightWait.setMoney(xu, us().getUserId());
+        fightWait.setMoney(xu, us(session).getUserId());
     }
 
-    public void handleStartGame() {
-        FightWait fightWait = fw();
-        if (us().getState() != UserState.WAIT_FIGHT || fightWait == null) {
+    public void handleStartGame(Session session) {
+        FightWait fightWait = fw(session);
+        if (us(session).getState() != UserState.WAIT_FIGHT || fightWait == null) {
             return;
         }
         if (serverManager.isMaintenanceMode()) {
-            messageSender.sendServerMessage(us(), GameString.MAINTENANCE_CANNOT_START_GAME);
+            messageSender.sendServerMessage(us(session), GameString.MAINTENANCE_CANNOT_START_GAME);
             return;
         }
-        fightWait.startGame(us().getUserId());
+        fightWait.startGame(us(session).getUserId());
     }
 
-    public void handleSetFightWaitName(Message ms) throws IOException {
-        FightWait fightWait = fw();
+    public void handleSetFightWaitName(Session session, Message ms) throws IOException {
+        FightWait fightWait = fw(session);
         if (fightWait == null) {
             return;
         }
@@ -124,20 +124,20 @@ public class FightWaitMessageHandler extends BaseMessageHandler {
         if (name.isEmpty() || name.length() > 20 || !Utils.isAlphanumeric(name)) {
             return;
         }
-        fightWait.setRoomName(us().getUserId(), name);
+        fightWait.setRoomName(us(session).getUserId(), name);
     }
 
-    public void handleSetMaxPlayerFightWait(Message ms) throws IOException {
-        FightWait fightWait = fw();
+    public void handleSetMaxPlayerFightWait(Session session, Message ms) throws IOException {
+        FightWait fightWait = fw(session);
         if (fightWait == null) {
             return;
         }
         byte maxPlayers = ms.reader().readByte();
-        fightWait.setMaxPlayers(us().getUserId(), maxPlayers);
+        fightWait.setMaxPlayers(us(session).getUserId(), maxPlayers);
     }
 
-    public void handleChoseItemFight(Message ms) throws IOException {
-        FightWait fightWait = fw();
+    public void handleChoseItemFight(Session session, Message ms) throws IOException {
+        FightWait fightWait = fw(session);
         if (fightWait == null) {
             return;
         }
@@ -146,54 +146,54 @@ public class FightWaitMessageHandler extends BaseMessageHandler {
 
         for (int i = 0; i < items.length; i++) {
             byte index = dis.readByte();
-            if (us().getItemFightQuantity(index) > 0) {
+            if (us(session).getItemFightQuantity(index) > 0) {
                 items[i] = index;
             } else {
                 items[i] = -1;
             }
         }
-        fightWait.setItems(us().getUserId(), items);
+        fightWait.setItems(us(session).getUserId(), items);
     }
 
-    public void handleChangeTeam() {
-        FightWait fightWait = fw();
-        if (us().getState() != UserState.WAIT_FIGHT || fightWait == null) {
+    public void handleChangeTeam(Session session) {
+        FightWait fightWait = fw(session);
+        if (us(session).getState() != UserState.WAIT_FIGHT || fightWait == null) {
             return;
         }
-        fightWait.changeTeam(us());
+        fightWait.changeTeam(us(session));
     }
 
-    public void handleSelectMap(Message ms) throws IOException {
-        FightWait fightWait = fw();
+    public void handleSelectMap(Session session, Message ms) throws IOException {
+        FightWait fightWait = fw(session);
         if (fightWait == null) {
             return;
         }
         byte mapId = ms.reader().readByte();
-        fightWait.setMap(us().getUserId(), mapId);
+        fightWait.setMap(us(session).getUserId(), mapId);
     }
 
-    public void handleFindPlayerWait(Message ms) throws IOException {
-        FightWait fightWait = fw();
+    public void handleFindPlayerWait(Session session, Message ms) throws IOException {
+        FightWait fightWait = fw(session);
         if (fightWait == null) {
             return;
         }
         DataInputStream dis = ms.reader();
         boolean find = dis.readBoolean();
         if (find) {
-            fightWait.findPlayer(us().getUserId());
+            fightWait.findPlayer(us(session).getUserId());
         } else {
             int userId = dis.readInt();
-            fightWait.inviteToRoom(us().getUserId(), userId);
+            fightWait.inviteToRoom(us(session).getUserId(), userId);
         }
     }
 
-    public void handleGetFlayerDetail(Message ms) throws IOException {
+    public void handleGetFlayerDetail(Session session, Message ms) throws IOException {
         int userId = ms.reader().readInt();
         User us = null;
-        if (userId == us().getUserId()) {
-            us = us();
-        } else if (fw() != null) {
-            us = fw().getUserByUserId(userId);
+        if (userId == us(session).getUserId()) {
+            us = us(session);
+        } else if (fw(session) != null) {
+            us = fw(session).getUserByUserId(userId);
         }
         ms = new Message(Cmd.PLAYER_DETAIL);
         DataOutputStream ds = ms.writer();
@@ -224,6 +224,6 @@ public class FightWaitMessageHandler extends BaseMessageHandler {
             ds.writeUTF(rankDisplayText);
         }
         ds.flush();
-        sendMessage(ms);
+        sendMessage(session, ms);
     }
 }

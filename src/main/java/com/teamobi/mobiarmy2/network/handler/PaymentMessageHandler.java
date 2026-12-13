@@ -34,50 +34,49 @@ public class PaymentMessageHandler extends BaseMessageHandler {
     private final HikariCPManager hikariCPManager;
     private final UserPersistenceService userPersistenceService;
 
-    public PaymentMessageHandler(Session session,
-                                 GiftCodeDAO giftCodeDAO,
+    public PaymentMessageHandler(GiftCodeDAO giftCodeDAO,
                                  UserGiftCodeDAO userGiftCodeDAO,
                                  HikariCPManager hikariCPManager,
                                  UserPersistenceService userPersistenceService) {
-        super(session);
+        super();
         this.giftCodeDAO = giftCodeDAO;
         this.userGiftCodeDAO = userGiftCodeDAO;
         this.hikariCPManager = hikariCPManager;
         this.userPersistenceService = userPersistenceService;
     }
 
-    public void handleCardRecharge(Message ms) throws IOException {
+    public void handleCardRecharge(Session session, Message ms) throws IOException {
         DataInputStream dis = ms.reader();
         String type = dis.readUTF().trim();
         String serial = dis.readUTF().trim();
         String pin = dis.readUTF().trim();
 
         if (type.equals("giftcode") && !serial.isEmpty()) {
-            handleGiftCode(serial);
+            handleGiftCode(session, serial);
             return;
         }
-        messageSender.sendServerMessage(us(), serial + " " + pin);
+        messageSender.sendServerMessage(us(session), serial + " " + pin);
     }
 
-    private void handleGiftCode(String code) {
+    private void handleGiftCode(Session session, String code) {
         GiftCodeDTO giftCode = giftCodeDAO.findById(code);
         if (giftCode == null) {
-            messageSender.sendServerMessage(us(), GameString.GIFT_CODE_INVALID);
+            messageSender.sendServerMessage(us(session), GameString.GIFT_CODE_INVALID);
             return;
         }
         if (giftCode.getLimit() <= 0) {
-            messageSender.sendServerMessage(us(), GameString.GIFT_CODE_LIMIT_REACHED);
+            messageSender.sendServerMessage(us(session), GameString.GIFT_CODE_LIMIT_REACHED);
             return;
         }
         if (giftCode.getExpiryDate() != null && LocalDateTime.now().isAfter(giftCode.getExpiryDate())) {
             String formattedDate = Utils.formatLocalDateTime(giftCode.getExpiryDate());
-            messageSender.sendServerMessage(us(), GameString.createGiftCodeExpiryMessage(formattedDate));
+            messageSender.sendServerMessage(us(session), GameString.createGiftCodeExpiryMessage(formattedDate));
             return;
         }
 
-        boolean alreadyUsed = userGiftCodeDAO.existsByGiftCodeIdAndUserId(giftCode.getGiftCodeId(), us().getUserId());
+        boolean alreadyUsed = userGiftCodeDAO.existsByGiftCodeIdAndUserId(giftCode.getGiftCodeId(), us(session).getUserId());
         if (alreadyUsed) {
-            messageSender.sendServerMessage(us(), GameString.GIFT_CODE_ALREADY_USED);
+            messageSender.sendServerMessage(us(session), GameString.GIFT_CODE_ALREADY_USED);
             return;
         }
 
@@ -86,18 +85,18 @@ public class PaymentMessageHandler extends BaseMessageHandler {
             if (!giftCodeDAO.decrementUsageLimit(connection, giftCode.getGiftCodeId())) {
                 throw new SQLException("Gift code usage limit exhausted for id=" + giftCode.getGiftCodeId());
             }
-            userGiftCodeDAO.create(connection, giftCode.getGiftCodeId(), us().getUserId());
+            userGiftCodeDAO.create(connection, giftCode.getGiftCodeId(), us(session).getUserId());
 
             if (giftCode.getXu() > 0) {
-                us().updateXu(giftCode.getXu());
+                us(session).updateXu(giftCode.getXu());
                 rewardNotices.add(GameString.createGiftCodeRewardMessage(code, Utils.getStringNumber(giftCode.getXu()) + " xu"));
             }
             if (giftCode.getLuong() > 0) {
-                us().updateLuong(giftCode.getLuong());
+                us(session).updateLuong(giftCode.getLuong());
                 rewardNotices.add(GameString.createGiftCodeRewardMessage(code, Utils.getStringNumber(giftCode.getLuong()) + " lượng"));
             }
             if (giftCode.getExp() > 0) {
-                us().updateXp(giftCode.getExp());
+                us(session).updateXp(giftCode.getExp());
                 rewardNotices.add(GameString.createGiftCodeRewardMessage(code, Utils.getStringNumber(giftCode.getExp()) + " exp"));
             }
             if (giftCode.getItems() != null) {
@@ -112,7 +111,7 @@ public class PaymentMessageHandler extends BaseMessageHandler {
                     additionalItems.add(newItem);
                     rewardNotices.add(GameString.createGiftCodeRewardMessageWithQuantity(code, newItem.getQuantity(), newItem.getItem().getName()));
                 }
-                us().updateInventory(null, null, additionalItems, null);
+                us(session).updateInventory(null, null, additionalItems, null);
             }
             if (giftCode.getEquips() != null) {
                 for (EquipmentChestJson json : giftCode.getEquips()) {
@@ -123,27 +122,27 @@ public class PaymentMessageHandler extends BaseMessageHandler {
                     }
                     addEquip.setAddPoints(json.getAddPoints());
                     addEquip.setAddPercents(json.getAddPercents());
-                    us().addEquipment(addEquip);
+                    us(session).addEquipment(addEquip);
                     rewardNotices.add(GameString.createGiftCodeRewardMessage(code, addEquip.getEquipment().getName()));
                 }
             }
 
-            userPersistenceService.saveUser(connection, us());
+            userPersistenceService.saveUser(connection, us(session));
         });
 
         if (!success) {
-            messageSender.sendServerMessage(us(), GameString.GIFT_CODE_LIMIT_REACHED);
+            messageSender.sendServerMessage(us(session), GameString.GIFT_CODE_LIMIT_REACHED);
             return;
         }
 
-        us().markSaved(us().getMutationVersion());
+        us(session).markSaved(us(session).getMutationVersion());
         for (String notice : rewardNotices) {
-            messageSender.sendAdminMessage(us(), notice);
+            messageSender.sendAdminMessage(us(session), notice);
         }
-        messageSender.sendServerMessage(us(), GameString.GIFT_CODE_SUCCESS);
+        messageSender.sendServerMessage(us(session), GameString.GIFT_CODE_SUCCESS);
     }
 
-    public void rechargeMoney(Message ms) throws IOException {
+    public void rechargeMoney(Session session, Message ms) throws IOException {
         DataInputStream dis = ms.reader();
         byte type = dis.readByte();
         switch (type) {
@@ -157,7 +156,7 @@ public class PaymentMessageHandler extends BaseMessageHandler {
                     ds.writeUTF(payment.getUrl());
                 }
                 ds.flush();
-                sendMessage(ms);
+                sendMessage(session, ms);
             }
             case 1 -> {
                 String id = dis.readUTF();
@@ -169,7 +168,7 @@ public class PaymentMessageHandler extends BaseMessageHandler {
                     ds.writeUTF(payment.getMssTo());
                     ds.writeUTF(payment.getMssContent());
                     ds.flush();
-                    sendMessage(ms);
+                    sendMessage(session, ms);
                 }
             }
         }

@@ -1,6 +1,7 @@
 package com.teamobi.mobiarmy2.fight;
 
 import java.util.List;
+import java.util.concurrent.Future;
 import java.util.function.Predicate;
 
 public interface IFightManager extends IFightBase {
@@ -9,7 +10,7 @@ public interface IFightManager extends IFightBase {
 
     void abortGame();
 
-    void leaveGame(int userId);
+    Future<?> leaveGame(int userId);
 
     void handlePlayerMove(int userId, short x, short y);
 
