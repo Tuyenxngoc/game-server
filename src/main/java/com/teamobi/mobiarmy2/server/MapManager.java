@@ -17,10 +17,7 @@ import java.util.Set;
 public class MapManager {
     public static final Map<Byte, ArmyMap> ARMY_MAPS = new HashMap<>();
     public static final Map<Integer, MapBrick> MAP_BRICKS = new HashMap<>();
-    public static final Set<Integer> UNDESTROYABLE_BRICK_IDS = Set.of(
-            70, 71, 73, 74, 75, 77, 78, 79, 97,
-            133, 134, 135, 136, 137, 138, 139, 140
-    );
+    public static final Set<Integer> UNDESTROYABLE_BRICK_IDS = Set.of(70, 71, 73, 74, 75, 77, 78, 79, 97);
 
     public static void addMap(ArmyMap armyMap) {
         ARMY_MAPS.put(armyMap.getId(), armyMap);

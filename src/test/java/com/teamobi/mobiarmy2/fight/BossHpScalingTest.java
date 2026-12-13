@@ -8,9 +8,7 @@ import com.teamobi.mobiarmy2.fight.boss.BalloonFanBack;
 import com.teamobi.mobiarmy2.fight.boss.BalloonGun;
 import com.teamobi.mobiarmy2.fight.boss.BalloonGunBig;
 import com.teamobi.mobiarmy2.fight.boss.BigBoom;
-import com.teamobi.mobiarmy2.fight.boss.Robot;
 import com.teamobi.mobiarmy2.fight.boss.TRex;
-import com.teamobi.mobiarmy2.fight.boss.UFO;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Field;
@@ -138,28 +136,6 @@ class BossHpScalingTest {
         assertEquals(4350, gun.getMaxHp());
         assertEquals(5550, gunBig.getMaxHp());
         assertEquals(2475, fan.getMaxHp());
-    }
-
-    @Test
-    void laterWavesInIceFortressUseSameMatchBossHpMultiplier() throws Exception {
-        // 100 điểm -> x2.0
-        FightManager fm = createBossMatch(FightManager.ICE_FORTRESS_MAP_ID, (byte) 2, new short[][]{
-                {50, 50, 0, 0, 0},
-                {100, 0, 0, 0, 0}
-        });
-
-        invokeNoArg(fm, "initMapBosses");
-        for (Boss boss : spawnedBosses(fm)) {
-            boss.setDead(true);
-        }
-
-        invokeNoArg(fm, "maybeSpawnNextBossWave");
-        List<Boss> aliveWave2 = spawnedBosses(fm).stream().filter(b -> !b.isDead()).toList();
-        Robot robot = aliveWave2.stream().filter(Robot.class::isInstance).map(Robot.class::cast).findFirst().orElseThrow();
-        UFO ufo = aliveWave2.stream().filter(UFO.class::isInstance).map(UFO.class::cast).findFirst().orElseThrow();
-
-        assertEquals(4800, robot.getMaxHp());
-        assertEquals(3200, ufo.getMaxHp());
     }
 
     private FightManager createBossMatch(byte mapId, byte playerCount, short[][] addedPointsPerPlayer) throws Exception {

@@ -44,18 +44,6 @@ public class FightManager implements IFightManager {
     private static final int MAX_ELEMENT_FIGHT = 100;
     private static final int MAX_USER_FIGHT = 8;
     private static final int MAX_PLAY_TIME = 30;
-    public static final byte ICE_FORTRESS_MAP_ID = 40;
-    public static final int ICE_FORTRESS_MAX_WAVES = 3;
-    public static final byte CURSED_ISLAND_MAP_ID = 41;
-    public static final int CURSED_ISLAND_SUMMON_INTERVAL = 4;
-    public static final int CURSED_ISLAND_MAX_ALIVE_BOSSES = 6;
-    public static final byte NUCLEAR_CORE_MAP_ID = 42;
-    public static final int NUCLEAR_CORE_ENERGY_LEAK_INTERVAL = 4;
-    public static final int NUCLEAR_CORE_ENERGY_LEAK_ANGRY = 20;
-    public static final byte VOLCANIC_CORE_MAP_ID = 43;
-    public static final int VOLCANIC_POISON_INTERVAL = 4;
-    public static final short VOLCANIC_HIGH_GROUND_MAX_Y = 220;
-    public static final int VOLCANIC_HIGH_GROUND_BONUS_ANGRY = 10;
     public static final double BOSS_HP_SCALE_DIVISOR = 100.0;
     public static final double BOSS_HP_MAX_MULTIPLIER = 12.0;
     private static final byte[][] BOSS_COUNTS = {
@@ -128,8 +116,6 @@ public class FightManager implements IFightManager {
     private int redShotCount = 0;
     private int giftBoxSpawnedCount = 0;
     private int lastGiftBoxSpawnTurn = 0;
-    @Getter
-    private int bossWave = 1;
     @Getter
     private double bossHpMultiplier = 1.0;
     private final int[] previousPlayerHp = new int[MAX_USER_FIGHT];
@@ -545,7 +531,6 @@ public class FightManager implements IFightManager {
         redShotCount = 0;
         giftBoxSpawnedCount = 0;
         lastGiftBoxSpawnTurn = 0;
-        bossWave = 1;
         bossHpMultiplier = 1.0;
         Arrays.fill(previousPlayerHp, -1);
         phase = FightPhase.NOT_STARTED;
@@ -1385,77 +1370,6 @@ public class FightManager implements IFightManager {
                     spawnBosses.add(boss);
                 }
             }
-
-            case ICE_FORTRESS_MAP_ID -> {// Pháo đài băng - Đợt 1/3
-                bossWave = 1;
-                int pairCount = Math.min(2, 1 + (playerCount - 1) / 3);
-                short[] boomX = {640, 810};
-                short[] spiderX = {780, 880, 500};
-                short[] spiderY = {285, 285, 250};
-                for (int i = 0; i < pairCount; i++) {
-                    spawnBosses.add(new BigBoom(this, boomX[i % boomX.length], (short) 410, scaleBossHp(1000)));
-                    spawnBosses.add(new RobotSpider(this, spiderX[i % spiderX.length], spiderY[i % spiderY.length],
-                            scaleBossHp(1100)));
-                }
-                if (playerCount >= 7) {
-                    spawnBosses.add(new RobotSpider(this, spiderX[2], spiderY[2], scaleBossHp(1100)));
-                }
-            }
-
-            case CURSED_ISLAND_MAP_ID -> {// Đảo nguyền rủa
-                spawnBosses.add(new TRex(this, (short) 730, (short) 356, scaleBossHp(6500)));
-
-                int spiderCount = playerCount >= 3 ? 2 : 1;
-                short[] spiderX = {795, 890};
-                for (int i = 0; i < spiderCount; i++) {
-                    spawnBosses.add(new VenomousSpider(this, spiderX[i], (short) 220, scaleBossHp(1500)));
-                }
-
-                int ghostCount = playerCount >= 6 ? 3 : (playerCount >= 3 ? 2 : 1);
-                short[] ghostX = {620, 820, 460};
-                short[] ghostY = {90, 70, 80};
-                for (int i = 0; i < ghostCount; i++) {
-                    spawnBosses.add(new Ghost(this, ghostX[i], ghostY[i], scaleBossHp(1300)));
-                }
-            }
-
-            case NUCLEAR_CORE_MAP_ID -> {// Lò phản ứng hạt nhân
-                int robotCount = playerCount >= 3 ? 3 : 2;
-                short[] robotX = {700, 885, 905};
-                short[] robotY = {177, 303, 435};
-                for (int i = 0; i < robotCount; i++) {
-                    spawnBosses.add(new Robot(this, robotX[i], robotY[i], scaleBossHp(2600)));
-                }
-
-                int boomCount = playerCount >= 3 ? 3 : 2;
-                short[] boomX = {545, 545, 810};
-                short[] boomY = {435, 295, 435};
-                for (int i = 0; i < boomCount; i++) {
-                    spawnBosses.add(new BigBoom(this, boomX[i], boomY[i], scaleBossHp(1100)));
-                }
-            }
-
-            case VOLCANIC_CORE_MAP_ID -> {// Núi lửa dung nham
-                int robotSpiderCount = playerCount >= 3 ? 3 : 2;
-                short[] rsX = {700, 875, 900};
-                short[] rsY = {174, 306, 434};
-                for (int i = 0; i < robotSpiderCount; i++) {
-                    spawnBosses.add(new RobotSpider(this, rsX[i], rsY[i], scaleBossHp(1400)));
-                }
-
-                short[] vsX = {526, 536};
-                short[] vsY = {290, 434};
-                for (int i = 0; i < vsX.length; i++) {
-                    spawnBosses.add(new VenomousSpider(this, vsX[i], vsY[i], scaleBossHp(1600)));
-                }
-
-                int boomCount = playerCount >= 4 ? 2 : 1;
-                short[] bX = {805, 460};
-                short[] bY = {434, 434};
-                for (int i = 0; i < boomCount; i++) {
-                    spawnBosses.add(new BigBoom(this, bX[i], bY[i], scaleBossHp(1200)));
-                }
-            }
         }
 
         // Thêm boss vào danh sách
@@ -1596,10 +1510,6 @@ public class FightManager implements IFightManager {
 
         // Spawn boss phát sinh trong lượt (ví dụ Ghost2 phân tách ở map 39) trước khi kiểm tra thắng/thua
         flushPendingBosses();
-        maybeSpawnNextBossWave();
-        maybeSummonCursedIslandReinforcement();
-        maybeTriggerNuclearEnergyLeak();
-        maybeTriggerVolcanicAbyssPoison();
 
         // Kiểm tra kết quả trận đấu
         MatchResult result = getMatchResult();
@@ -1627,11 +1537,7 @@ public class FightManager implements IFightManager {
         } else {
             Player player = players[playerTurn];
             player.resetValueInNewTurn();
-            int turnAngry = 10;
-            if (isBossRoom() && getMatchMapId() == VOLCANIC_CORE_MAP_ID && player.getY() <= VOLCANIC_HIGH_GROUND_MAX_Y) {
-                turnAngry += VOLCANIC_HIGH_GROUND_BONUS_ANGRY;
-            }
-            player.updateAngry(turnAngry);
+            player.updateAngry(10);
             if (player.isUpdateAngry()) {
                 sendAngryUpdate(player.getIndex());
             }
@@ -1758,7 +1664,6 @@ public class FightManager implements IFightManager {
             }
 
             flushPendingBosses();
-            maybeSpawnNextBossWave();
 
             MatchResult result = getMatchResult();
             if (result != null) {
@@ -1845,171 +1750,6 @@ public class FightManager implements IFightManager {
         }
         spawnBosses(pendingBosses);
         pendingBosses.clear();
-    }
-
-    private void maybeSpawnNextBossWave() {
-        if (!isBossRoom() || getMatchMapId() != ICE_FORTRESS_MAP_ID || bossWave >= ICE_FORTRESS_MAX_WAVES) {
-            return;
-        }
-        if (!hasAlivePlayer() || hasAliveBoss()) {
-            return;
-        }
-
-        bossWave++;
-        byte playerCount = currentMatch != null ? currentMatch.numPlayers() : 1;
-        List<Boss> waveBosses = new ArrayList<>();
-
-        if (bossWave == 2) {
-            int count = playerCount >= 4 ? 2 : 1;
-            short[] robotX = {810, 720};
-            short[] robotY = {285, 410};
-            short[] ufoX = {640, 860};
-            short[] ufoY = {90, 70};
-            for (int i = 0; i < count; i++) {
-                waveBosses.add(new Robot(this, robotX[i], robotY[i], scaleBossHp(2400)));
-                waveBosses.add(new UFO(this, ufoX[i], ufoY[i], scaleBossHp(1600)));
-            }
-            sendWaveAnnouncement("Pháo đài băng - Đợt 2/3: Robot và UFO xuất hiện!");
-        } else if (bossWave == 3) {
-            waveBosses.add(new TRex(this, (short) 660, (short) 410, scaleBossHp(5500)));
-            int ghostCount = playerCount >= 4 ? 3 : 2;
-            short[] ghostX = {600, 780, 480};
-            short[] ghostY = {80, 60, 50};
-            for (int i = 0; i < ghostCount; i++) {
-                waveBosses.add(new Ghost(this, ghostX[i], ghostY[i], scaleBossHp(1200)));
-            }
-            sendWaveAnnouncement("Pháo đài băng - Đợt 3/3 (Trùm cuối): T-Rex Máy và Ma Băng xuất hiện!");
-        }
-
-        spawnBosses(waveBosses);
-    }
-
-    private boolean hasAlivePlayer() {
-        for (int i = 0; i < MAX_USER_FIGHT; i++) {
-            Player player = players[i];
-            if (player != null && !player.isDead()) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private boolean hasAliveBoss() {
-        return countAliveCombatBosses() > 0;
-    }
-
-    private int countAliveCombatBosses() {
-        int count = 0;
-        for (int i = MAX_USER_FIGHT; i < totalPlayers; i++) {
-            Boss boss = (Boss) players[i];
-            if (boss != null && !boss.isDead() && !(boss instanceof UFOPet)
-                    && !INVALID_CHARACTER_IDS.contains(boss.getCharacterId())) {
-                count++;
-            }
-        }
-        return count;
-    }
-
-    private boolean hasAliveBossOfType(Class<? extends Boss> bossClass) {
-        for (int i = MAX_USER_FIGHT; i < totalPlayers; i++) {
-            if (bossClass.isInstance(players[i]) && !players[i].isDead()) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private void maybeSummonCursedIslandReinforcement() {
-        if (!isBossRoom() || getMatchMapId() != CURSED_ISLAND_MAP_ID) {
-            return;
-        }
-        if (turnCount <= 0 || turnCount % CURSED_ISLAND_SUMMON_INTERVAL != 0) {
-            return;
-        }
-        if (!hasAlivePlayer() || !hasAliveBossOfType(TRex.class)) {
-            return;
-        }
-        if (countAliveCombatBosses() >= CURSED_ISLAND_MAX_ALIVE_BOSSES || totalPlayers >= MAX_ELEMENT_FIGHT) {
-            return;
-        }
-        short spawnX = (short) RandomUtil.nextInt(450, 900);
-        short spawnY = (short) RandomUtil.nextInt(40, 120);
-        spawnBosses(List.of(new Ghost(this, spawnX, spawnY, scaleBossHp(1100))));
-        sendWaveAnnouncement("Đảo nguyền rủa: T-Rex triệu hồi 1 Ma hộ vệ!");
-    }
-
-    private void maybeTriggerNuclearEnergyLeak() {
-        if (!isBossRoom() || getMatchMapId() != NUCLEAR_CORE_MAP_ID) {
-            return;
-        }
-        if (turnCount <= 0 || turnCount % NUCLEAR_CORE_ENERGY_LEAK_INTERVAL != 0) {
-            return;
-        }
-        if (!hasAlivePlayer() || !hasAliveBoss()) {
-            return;
-        }
-        for (int i = 0; i < MAX_USER_FIGHT; i++) {
-            Player player = players[i];
-            if (player == null || player.isDead()) {
-                continue;
-            }
-            player.updateAngry(NUCLEAR_CORE_ENERGY_LEAK_ANGRY);
-            if (player.isUpdateAngry()) {
-                sendAngryUpdate((byte) i);
-            }
-        }
-        sendWaveAnnouncement("Lò phản ứng rò rỉ năng lượng: Toàn đội +20 tức giận!");
-    }
-
-    private void maybeTriggerVolcanicAbyssPoison() {
-        if (!isBossRoom() || getMatchMapId() != VOLCANIC_CORE_MAP_ID) {
-            return;
-        }
-        if (turnCount <= 0 || turnCount % VOLCANIC_POISON_INTERVAL != 0) {
-            return;
-        }
-        if (!hasAlivePlayer() || !hasAliveBoss()) {
-            return;
-        }
-        byte lowestIndex = -1;
-        Player lowestPlayer = null;
-        for (byte i = 0; i < MAX_USER_FIGHT; i++) {
-            Player player = players[i];
-            if (player == null || player.isDead() || player.isPoisoned()) {
-                continue;
-            }
-            if (lowestPlayer == null || player.getY() > lowestPlayer.getY()) {
-                lowestPlayer = player;
-                lowestIndex = i;
-            }
-        }
-        if (lowestPlayer == null) {
-            return;
-        }
-        Boss sourceBoss = null;
-        for (int i = MAX_USER_FIGHT; i < totalPlayers; i++) {
-            if (players[i] instanceof Boss boss && !boss.isDead()) {
-                sourceBoss = boss;
-                break;
-            }
-        }
-        lowestPlayer.setPoisoned(true);
-        lowestPlayer.setPoisonSource(sourceBoss);
-        lowestPlayer.setUpdatePoison(false);
-        sendPoisonUpdate(lowestIndex);
-        String name = lowestPlayer.getUser() != null ? lowestPlayer.getUser().getUsername() : "Chiến binh";
-        sendWaveAnnouncement("Núi lửa phun khí độc đáy vực: " + name + " bị trúng độc! Hãy chiếm tầng cao!");
-    }
-
-    private void sendWaveAnnouncement(String message) {
-        if (fightWait == null || messageSender == null) {
-            return;
-        }
-        for (User user : fightWait.getUsers()) {
-            if (user != null && !user.isBot()) {
-                messageSender.sendServerMessage(user, message);
-            }
-        }
     }
 
     private void spawnBosses(List<Boss> bosses) {
@@ -2627,8 +2367,8 @@ public class FightManager implements IFightManager {
                 return 68;
             }
 
-            // Khí cầu, Pháo đài băng, Đảo nguyền rủa, Lò phản ứng & Núi lửa dung nham: Vàng
-            case 36, ICE_FORTRESS_MAP_ID, CURSED_ISLAND_MAP_ID, NUCLEAR_CORE_MAP_ID, VOLCANIC_CORE_MAP_ID -> {
+            // Khí cầu: Vàng
+            case 36 -> {
                 return 66;
             }
 

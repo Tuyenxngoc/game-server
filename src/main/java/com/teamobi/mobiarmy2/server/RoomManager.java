@@ -11,10 +11,10 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class RoomManager {
     // Các hằng số cấu hình cho phòng đấu trùm
-    public static final String[] BOSS_ROOM_NAME = {"Bom", "Nhện máy", "Người máy", "T-rex máy", "UFO", "Khí cầu", "Nhện độc", "Ma", "Pháo đài băng", "Đảo nguyền rủa", "Lò phản ứng", "Núi lửa dung nham", "Trùm tự chọn", "Đấu trùm liên hoàn"};
-    public static final byte[][] BOSS_ROOM_MAP_LIMIT = {{30, 31}, {32}, {33}, {34}, {35}, {36}, {37}, {38, 39}, {40}, {41}, {42}, {43}, null, null};
-    public static final byte[] BOSS_ROOM_BOSS_ID = {12, 12, 13, 14, 15, 16, 17, 22, 25, 26, 15, 22, 14, 13};
-    public static final byte[] BOSS_ROOM_MAP_ID = {30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43};
+    public static final String[] BOSS_ROOM_NAME = {"Bom", "Nhện máy", "Người máy", "T-rex máy", "UFO", "Khí cầu", "Nhện độc", "Ma", "Trùm tự chọn", "Đấu trùm liên hoàn"};
+    public static final byte[][] BOSS_ROOM_MAP_LIMIT = {{30, 31}, {32}, {33}, {34}, {35}, {36}, {37}, {38, 39}, null, null};
+    public static final byte[] BOSS_ROOM_BOSS_ID = {12, 12, 13, 14, 15, 16, 17, 22, 25, 26};
+    public static final byte[] BOSS_ROOM_MAP_ID = {30, 31, 32, 33, 34, 35, 36, 37, 38, 39};
     public static final byte ROOM_BOSS_TYPE = 5;
 
     public static final byte NUM_AREA = 10;
@@ -31,7 +31,7 @@ public class RoomManager {
             new RoomConfig("PHÒNG VIP", "VIP ROOM", 1, 5000, 10000, (byte) 0, (byte) 29),
             new RoomConfig("PHÒNG ĐẤU TRƯỜNG", "ARENA", 1, 2000, 5000, (byte) 0, (byte) 29),
             new RoomConfig("PHÒNG TỰ DO", "FREEDOM ROOM", 1, 0, 10000, (byte) 0, (byte) 29),
-            new RoomConfig("PHÒNG ĐẤU TRÙM", "BOSS ROOM", BOSS_ROOM_NAME.length, 100, 100, (byte) 30, (byte) 43),
+            new RoomConfig("PHÒNG ĐẤU TRÙM", "BOSS ROOM", BOSS_ROOM_NAME.length, 100, 100, (byte) 30, (byte) 39),
             new RoomConfig("PHÒNG ĐẤU ĐỘI", "CLAN ROOM", 1, 0, 100000000, (byte) 0, (byte) 29)
     };
 
@@ -62,7 +62,7 @@ public class RoomManager {
                 new RoomConfig("PHÒNG VIP", "VIP ROOM", serverConfig.getVipRoomCount(), 5000, 10000, (byte) 0, (byte) 29),
                 new RoomConfig("PHÒNG ĐẤU TRƯỜNG", "ARENA", serverConfig.getArenaRoomCount(), 2000, 5000, (byte) 0, (byte) 29),
                 new RoomConfig("PHÒNG TỰ DO", "FREEDOM ROOM", serverConfig.getFreedomRoomCount(), 0, 10000, (byte) 0, (byte) 29),
-                new RoomConfig("PHÒNG ĐẤU TRÙM", "BOSS ROOM", BOSS_ROOM_NAME.length, 100, 100, (byte) 30, (byte) 43),
+                new RoomConfig("PHÒNG ĐẤU TRÙM", "BOSS ROOM", BOSS_ROOM_NAME.length, 100, 100, (byte) 30, (byte) 39),
                 new RoomConfig("PHÒNG ĐẤU ĐỘI", "CLAN ROOM", serverConfig.getClanRoomCount(), 0, 100000000, (byte) 0, (byte) 29)
         };
     }

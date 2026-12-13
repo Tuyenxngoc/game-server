@@ -5,7 +5,6 @@ import com.teamobi.mobiarmy2.entity.User;
 import com.teamobi.mobiarmy2.fight.boss.Ghost2;
 import com.teamobi.mobiarmy2.fight.boss.GiftBox;
 import com.teamobi.mobiarmy2.fight.boss.GiftBoxFalling;
-import com.teamobi.mobiarmy2.fight.boss.SmallBoom;
 import com.teamobi.mobiarmy2.fight.boss.UFOPet;
 import com.teamobi.mobiarmy2.server.ClanItemManager;
 import com.teamobi.mobiarmy2.util.RandomUtil;
@@ -281,7 +280,7 @@ public class Player {
         }
         if (fightManager instanceof IFightManager fm) {
             byte mapId = fm.getMatchMapId();
-            if (mapId == 38 || mapId == FightManager.CURSED_ISLAND_MAP_ID) {
+            if (mapId == 38) {
                 FightMapManager map = fm.getFightMapManager();
                 return map != null && map.isOnBrick(x, y, 103);
             }
@@ -602,24 +601,6 @@ public class Player {
 
         // Hộp quà trong trận: cả 2 phe đều nhận được khi phá vỡ
         switch (characterId) {
-            case 14 -> {
-                if (fightManager instanceof IFightManager fm && fm.getMatchMapId() == FightManager.NUCLEAR_CORE_MAP_ID) {
-                    FightMapManager map = fm.getFightMapManager();
-                    int mapWidth = map != null ? map.getWidth() : 0;
-                    int mapHeight = map != null ? map.getHeight() : 0;
-                    int[] offsets = {-25, 25};
-                    short spawnY = (mapHeight > 40 && this.y >= mapHeight)
-                            ? (short) 120
-                            : (short) Math.max(20, this.y - 4);
-                    for (int offset : offsets) {
-                        int candidateX = this.x + offset;
-                        if (mapWidth > 40) {
-                            candidateX = Math.max(20, Math.min(mapWidth - 20, candidateX));
-                        }
-                        fm.addPendingBoss(new SmallBoom(fm, (short) candidateX, spawnY, 650));
-                    }
-                }
-            }
             case 23 -> {
                 if (!killer.isBot() && killer.getUser() != null) {
                     GiftBoxFalling giftBoxFalling = (GiftBoxFalling) this;

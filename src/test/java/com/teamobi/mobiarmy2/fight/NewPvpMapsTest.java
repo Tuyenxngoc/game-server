@@ -85,7 +85,7 @@ class NewPvpMapsTest {
         addStubMap((byte) 0, "PvP 0");
         addStubMap((byte) 29, "PvP 29");
         addStubMap((byte) 30, "Bom 1");
-        addStubMap((byte) 40, "Pháo đài băng");
+        addStubMap((byte) 39, "Nghĩa trang 2");
         addStubMap((byte) 51, "Trung thu");
         addStubMap((byte) 52, "Đêm trăng");
         addStubMap((byte) 53, "Rừng ma");
@@ -93,11 +93,11 @@ class NewPvpMapsTest {
 
         List<ArmyMap> ordered = GameDataService.getOrderedMapsForCache();
         List<Byte> ids = ordered.stream().map(ArmyMap::getId).toList();
-        assertEquals(List.of((byte) 0, (byte) 29, (byte) 51, (byte) 52, (byte) 53, (byte) 54, (byte) 30, (byte) 40), ids);
+        assertEquals(List.of((byte) 0, (byte) 29, (byte) 51, (byte) 52, (byte) 53, (byte) 54, (byte) 30, (byte) 39), ids);
     }
 
     @Test
-    void pvpRoomAcceptsExtraMapsAndTranslatesLegacyIndices() {
+    void pvpRoomRejectsExtraPvpMapsAndLegacyIndices() {
         ApplicationContext ctx = ApplicationContext.getInstance();
         ctx.registerBean(MessageSender.class, new MessageSender(null));
         ctx.registerBean(ClanService.class, new ClanService(null, null, null));
@@ -119,25 +119,13 @@ class NewPvpMapsTest {
                 throw new RuntimeException(e);
             }
 
-            // Direct v245 IDs 51..54
-            fw.setMap(101, (byte) 51);
-            assertEquals(51, fw.getMapId());
-            fw.setMap(101, (byte) 52);
-            assertEquals(52, fw.getMapId());
-            fw.setMap(101, (byte) 53);
-            assertEquals(53, fw.getMapId());
-            fw.setMap(101, (byte) 54);
-            assertEquals(54, fw.getMapId());
+            byte initialMapId = fw.getMapId();
 
-            // Legacy JAR indices 30..33 auto-translated to 51..54
-            fw.setMap(101, (byte) 30);
-            assertEquals(51, fw.getMapId());
-            fw.setMap(101, (byte) 31);
-            assertEquals(52, fw.getMapId());
-            fw.setMap(101, (byte) 32);
-            assertEquals(53, fw.getMapId());
-            fw.setMap(101, (byte) 33);
-            assertEquals(54, fw.getMapId());
+            // Extra PvP IDs 51..54 are not enabled in PvP rooms
+            for (byte id : new byte[]{51, 52, 53, 54, 30, 31, 32, 33}) {
+                fw.setMap(101, id);
+                assertEquals(initialMapId, fw.getMapId());
+            }
         } finally {
             ctx.clearDependencies();
         }

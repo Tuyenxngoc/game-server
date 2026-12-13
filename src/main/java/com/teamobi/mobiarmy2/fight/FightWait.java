@@ -27,14 +27,14 @@ import java.util.Set;
 public class FightWait {
     public static final byte MAX_ITEMS_SLOT = 8;
     public static final int KICK_BOSS_TIME = 90;
-    public static final byte[] CONTINUOUS_MAPS = {30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43};
+    public static final byte[] CONTINUOUS_MAPS = {30, 31, 32, 33, 34, 35, 36, 37, 38, 39};
     public static final int GAME_END_WAIT_TIME_MS = 3000;
     public static final int PLAYER_JOIN_WAIT_TIME_MS = 3000;
     public static final byte RANDOM_MAP_ID = 27;
-    public static final Set<Byte> EXTRA_PVP_MAPS = Set.of((byte) 51, (byte) 52, (byte) 53, (byte) 54);
     private static final Set<Byte> RANDOM_MAP_EXCLUDED = Set.of(
             RANDOM_MAP_ID, (byte) 30, (byte) 31, (byte) 32, (byte) 33,
-            (byte) 34, (byte) 35, (byte) 36, (byte) 37, (byte) 38, (byte) 39, (byte) 40, (byte) 41, (byte) 42, (byte) 43
+            (byte) 34, (byte) 35, (byte) 36, (byte) 37, (byte) 38, (byte) 39, (byte) 40, (byte) 41, (byte) 42, (byte) 43,
+            (byte) 51, (byte) 52, (byte) 53, (byte) 54
     );
 
     @Getter
@@ -932,12 +932,6 @@ public class FightWait {
             }
         }
 
-        // Client cũ (không có offset +21 cho PvP index > 29) gửi 30..33 -> ánh xạ sang 51..54
-        boolean isPvpRoom = room.getType() != 5;
-        if (isPvpRoom && mapIdSet >= 30 && mapIdSet <= 33) {
-            mapIdSet = (byte) (mapIdSet + 21);
-        }
-
         if (room.getMapCanSelected() != null) {
             boolean mapIdFound = false;
             for (byte id : room.getMapCanSelected()) {
@@ -954,8 +948,7 @@ public class FightWait {
         } else {
             byte minMap = room.getMinMap();
             byte maxMap = room.getMaxMap();
-            boolean validExtraPvpMap = isPvpRoom && EXTRA_PVP_MAPS.contains(mapIdSet);
-            if (!validExtraPvpMap && (mapIdSet < minMap || mapIdSet > maxMap)) {
+            if (mapIdSet < minMap || mapIdSet > maxMap) {
                 String msg;
                 if (minMap == maxMap) {
                     msg = GameString.createMapSelectionErrorMessage(MapManager.getMapNames(minMap));
