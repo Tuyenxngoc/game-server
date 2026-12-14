@@ -148,6 +148,12 @@ class ClanFlowTest {
         StubHikariManager txManager = new StubHikariManager();
         ClanService service = new ClanService(dao, txManager, null);
 
+        ClanItemShop affordable = new ClanItemShop((byte) 2, (byte) 2, "+5% May mắn", (byte) 2, (byte) 1, 10000, 5);
+        assertEquals(ClanService.PurchaseClanItemResult.NOT_AUTHORIZED,
+                service.purchaseClanItem((short) 1, 999, affordable, true));
+        assertEquals(15000, dao.xu, "Unauthorized member must not deduct clan xu");
+        assertEquals(0, dao.items.length, "Unauthorized member must not add clan items");
+
         ClanItemShop levelTooHigh = new ClanItemShop((byte) 4, (byte) 4, "+5% Phòng thủ", (byte) 2, (byte) 1, 14000, 7);
         assertEquals(ClanService.PurchaseClanItemResult.LEVEL_INSUFFICIENT,
                 service.purchaseClanItem((short) 1, 42, levelTooHigh, true));
@@ -159,7 +165,6 @@ class ClanFlowTest {
         assertEquals(ClanService.PurchaseClanItemResult.NOT_ENOUGH_LUONG,
                 service.purchaseClanItem((short) 1, 42, tooExpensive, false));
 
-        ClanItemShop affordable = new ClanItemShop((byte) 2, (byte) 2, "+5% May mắn", (byte) 2, (byte) 1, 10000, 5);
         assertEquals(ClanService.PurchaseClanItemResult.SUCCESS,
                 service.purchaseClanItem((short) 1, 42, affordable, true));
         assertEquals(5000, dao.xu, "Xu must be deducted");
@@ -320,7 +325,7 @@ class ClanFlowTest {
 
         @Override
         public ClanPurchaseSnapshot getClanPurchaseSnapshotForUpdate(Connection connection, short clanId) {
-            return new ClanPurchaseSnapshot(level, xu, luong, items);
+            return new ClanPurchaseSnapshot(42, level, xu, luong, items);
         }
 
         @Override

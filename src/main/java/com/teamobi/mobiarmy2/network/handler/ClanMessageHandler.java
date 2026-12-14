@@ -107,12 +107,12 @@ public class ClanMessageHandler extends BaseMessageHandler {
 
         boolean isBuyXu;
         if (unit == 0) { // Xu
-            if (clanItemShop.getXu() < 0) {
+            if (clanItemShop.getXu() <= 0) {
                 return;
             }
             isBuyXu = true;
         } else if (unit == 1) { // Lượng
-            if (clanItemShop.getLuong() < 0) {
+            if (clanItemShop.getLuong() <= 0) {
                 return;
             }
             isBuyXu = false;
@@ -126,6 +126,7 @@ public class ClanMessageHandler extends BaseMessageHandler {
         switch (result) {
             case SUCCESS -> messageSender.sendServerMessage(us(session), GameString.PURCHASE_SUCCESS);
             case CLAN_NOT_FOUND -> messageSender.sendServerMessage(us(session), GameString.CLAN_NOT_FOUND);
+            case NOT_AUTHORIZED -> messageSender.sendServerMessage(us(session), GameString.CLAN_NOT_AUTHORIZED);
             case LEVEL_INSUFFICIENT -> messageSender.sendServerMessage(us(session), GameString.CLAN_LEVEL_INSUFFICIENT);
             case NOT_ENOUGH_XU -> messageSender.sendServerMessage(us(session), GameString.CLAN_NOT_ENOUGH_XU);
             case NOT_ENOUGH_LUONG -> messageSender.sendServerMessage(us(session), GameString.CLAN_NOT_ENOUGH_LUONG);

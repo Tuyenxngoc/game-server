@@ -43,7 +43,7 @@ public class ClanDAO {
         return 0;
     }
 
-    public record ClanPurchaseSnapshot(int level, int xu, int luong, ClanItemJson[] items) {
+    public record ClanPurchaseSnapshot(int masterId, int level, int xu, int luong, ClanItemJson[] items) {
     }
 
     public Integer getMembersOfClan(short clanId) {
@@ -200,13 +200,14 @@ public class ClanDAO {
 
     public ClanPurchaseSnapshot getClanPurchaseSnapshotForUpdate(Connection connection, short clanId) throws SQLException {
         // language=SQL
-        String sql = "SELECT level, xu, luong, item FROM clans WHERE clan_id = ? FOR UPDATE";
+        String sql = "SELECT master_id, level, xu, luong, item FROM clans WHERE clan_id = ? FOR UPDATE";
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setShort(1, clanId);
             try (ResultSet resultSet = statement.executeQuery()) {
                 if (resultSet.next()) {
                     ClanItemJson[] items = parseClanItems(resultSet.getString("item"));
                     return new ClanPurchaseSnapshot(
+                            resultSet.getInt("master_id"),
                             resultSet.getInt("level"),
                             resultSet.getInt("xu"),
                             resultSet.getInt("luong"),

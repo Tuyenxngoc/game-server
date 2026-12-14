@@ -24,6 +24,7 @@ public class ClanService {
     public enum PurchaseClanItemResult {
         SUCCESS,
         CLAN_NOT_FOUND,
+        NOT_AUTHORIZED,
         LEVEL_INSUFFICIENT,
         NOT_ENOUGH_XU,
         NOT_ENOUGH_LUONG,
@@ -101,6 +102,10 @@ public class ClanService {
                 ClanDAO.ClanPurchaseSnapshot snapshot = clanDAO.getClanPurchaseSnapshotForUpdate(connection, clanId);
                 if (snapshot == null) {
                     outcome.set(PurchaseClanItemResult.CLAN_NOT_FOUND);
+                    return;
+                }
+                if (snapshot.masterId() != userId) {
+                    outcome.set(PurchaseClanItemResult.NOT_AUTHORIZED);
                     return;
                 }
                 if (snapshot.level() < clanItemShop.getLevel()) {
