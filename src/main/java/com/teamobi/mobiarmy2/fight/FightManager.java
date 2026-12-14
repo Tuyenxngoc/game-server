@@ -253,8 +253,10 @@ public class FightManager implements IFightManager {
                 // Trừ xu cược
                 user.updateXu(-snapshot.money());
 
-                // Cập nhật trạng thái người chơi
-                user.setState(UserState.FIGHTING);
+                // Chỉ chuyển sang FIGHTING nếu người chơi vẫn thuộc bàn này (tránh ghi đè khi đã leaveTeam trước khi fightLoop chạy)
+                if (fightWait == null || user.getFightWait() == fightWait) {
+                    user.setState(UserState.FIGHTING);
+                }
 
                 players[i] = new Player(this, user, i, isTeamBlue, x, y, items, abilities, clanItems);
                 log.info("Player [{}]: Hp={}/{}, DamePt={}, Def={}, Luck={}", user.getUsername(), players[i].getHp(),
@@ -273,6 +275,9 @@ public class FightManager implements IFightManager {
             for (int i = 0; i < MAX_USER_FIGHT; i++) {
                 Player player = players[i];
                 if (player == null || player.getUser() == null) {
+                    continue;
+                }
+                if (fightWait != null && player.getUser().getFightWait() != fightWait) {
                     continue;
                 }
                 sendFightInfo(player, (player.isTeamBlue() ? teamPointsBlue : teamPointsRed));
@@ -309,9 +314,13 @@ public class FightManager implements IFightManager {
 
             // Cập nhật thông tin người chơi
             Player player = players[index];
+            User departingUser = player.getUser();
             player.die();
-            player.getUser().updateCup(-5);
+            departingUser.updateCup(-5);
             player.setUser(null);
+            if (departingUser.getFightWait() == null && departingUser.getState() == UserState.FIGHTING) {
+                departingUser.setState(UserState.WAITING);
+            }
 
             // Gửi thẳng gói chat để không phụ thuộc danh sách phòng (người chơi có thể đã rời FightWait trước)
             sendChatToBoard(userId, GameString.ESCAPED_GAME);

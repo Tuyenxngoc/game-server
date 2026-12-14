@@ -597,6 +597,11 @@ public class FightWait {
 
         giftBoxService.stopGiftEvent();
         started = true;
+        for (User user : users) {
+            if (user != null) {
+                user.setState(UserState.FIGHTING);
+            }
+        }
         long matchId = ++currentMatchId;
         fightManager.startGame(createMatchStartSnapshot(matchId));
 

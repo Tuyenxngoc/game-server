@@ -2,6 +2,7 @@ package com.teamobi.mobiarmy2.fight;
 
 import com.teamobi.mobiarmy2.app.ApplicationContext;
 import com.teamobi.mobiarmy2.constant.GameString;
+import com.teamobi.mobiarmy2.constant.UserState;
 import com.teamobi.mobiarmy2.entity.EquipmentChest;
 import com.teamobi.mobiarmy2.entity.Room;
 import com.teamobi.mobiarmy2.entity.User;
@@ -195,6 +196,47 @@ class FightWaitKickRaceTest {
         assertEquals(2, fw.getNumPlayers());
 
         fw.leaveTeam(newcomer.getUserId());
+    }
+
+    @Test
+    void leaveGameResetsStrandedFightingStateAndPreservesNewBoardState() throws Exception {
+        Room room = createContinuousBossRoom();
+        FightWait fw1 = room.getFightWaits()[0];
+        FightManager fm = (FightManager) fw1.getFightManager();
+
+        // Trường hợp 1: user bị kẹt FIGHTING với fightWait == null khi leaveGame chạy -> phải reset về WAITING
+        User detached = createUser(101);
+        detached.setFightWait(null);
+        detached.setState(UserState.FIGHTING);
+        Player p1 = new Player(fm, (byte) 0, (short) 100, (short) 100, (short) 24, (short) 24, 1000, 0);
+        p1.setUser(detached);
+        p1.setIndex((byte) 0);
+
+        // Trường hợp 2: user đã rời bàn cũ và vào bàn mới (WAIT_FIGHT) -> leaveGame ở trận cũ không được phá state bàn mới
+        Room room2 = createContinuousBossRoom();
+        FightWait fw2 = room2.getFightWaits()[0];
+        User moved = createUser(102);
+        fw2.addUser(moved);
+        assertEquals(UserState.WAIT_FIGHT, moved.getState());
+        Player p2 = new Player(fm, (byte) 0, (short) 200, (short) 100, (short) 24, (short) 24, 1000, 0);
+        p2.setUser(moved);
+        p2.setIndex((byte) 1);
+
+        fm.getPlayers()[0] = p1;
+        fm.getPlayers()[1] = p2;
+        setField(fm, "totalPlayers", 2);
+        setField(fm, "phase", FightPhase.PLAYER_ACTION);
+        setField(fm, "playerTurn", 1);
+
+        fm.leaveGame(detached.getUserId()).get(5, java.util.concurrent.TimeUnit.SECONDS);
+        assertEquals(UserState.WAITING, detached.getState(), "Detached user must be reset to WAITING, not stranded in FIGHTING");
+        assertNull(p1.getUser());
+
+        fm.leaveGame(moved.getUserId()).get(5, java.util.concurrent.TimeUnit.SECONDS);
+        assertEquals(UserState.WAIT_FIGHT, moved.getState(), "User already in another board must keep WAIT_FIGHT state");
+        assertEquals(fw2, moved.getFightWait());
+
+        fw2.leaveTeam(moved.getUserId());
     }
 
     private Room createContinuousBossRoom() {
