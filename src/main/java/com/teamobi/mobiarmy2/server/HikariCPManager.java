@@ -34,6 +34,7 @@ public class HikariCPManager {
     private void initDataSource() {
         HikariConfig hikariConfig = new HikariConfig();
 
+        hikariConfig.setPoolName("army2-hikari-pool");
         hikariConfig.setJdbcUrl(config.getJdbcUrl());
         hikariConfig.setUsername(config.getUsername());
         hikariConfig.setPassword(config.getPassword());
@@ -41,9 +42,26 @@ public class HikariCPManager {
         hikariConfig.setMaximumPoolSize(config.getMaxPoolSize());
         hikariConfig.setMinimumIdle(config.getMinIdle());
         hikariConfig.setConnectionTimeout(config.getConnectionTimeout());
+        if (config.getMaxLifetime() > 0) {
+            hikariConfig.setMaxLifetime(config.getMaxLifetime());
+        }
+        if (config.getKeepaliveTime() > 0) {
+            hikariConfig.setKeepaliveTime(config.getKeepaliveTime());
+        }
+        if (config.getLeakDetectionThreshold() > 0) {
+            hikariConfig.setLeakDetectionThreshold(config.getLeakDetectionThreshold());
+        }
+
+        hikariConfig.addDataSourceProperty("cachePrepStmts", "true");
+        hikariConfig.addDataSourceProperty("prepStmtCacheSize", "250");
+        hikariConfig.addDataSourceProperty("prepStmtCacheSqlLimit", "2048");
+        hikariConfig.addDataSourceProperty("useServerPrepStmts", "true");
+        hikariConfig.addDataSourceProperty("rewriteBatchedStatements", "true");
 
         dataSource = new HikariDataSource(hikariConfig);
-        log.info("HikariCP DataSource initialized.");
+        log.info("HikariCP DataSource initialized (maxPoolSize={}, minIdle={}, connectionTimeout={}ms, maxLifetime={}ms, keepaliveTime={}ms, leakDetectionThreshold={}ms).",
+                config.getMaxPoolSize(), config.getMinIdle(), config.getConnectionTimeout(),
+                config.getMaxLifetime(), config.getKeepaliveTime(), config.getLeakDetectionThreshold());
     }
 
     public Connection getConnection() throws SQLException {

@@ -164,8 +164,9 @@ public class AuthMessageHandler extends BaseMessageHandler {
             return;
         }
 
-        //Kiểm tra thời gian đăng xuất gần nhất
-        long remainingTime = loginRateLimiterService.getRemainingLoginTime(username);
+        // Kiểm tra cooldown đăng xuất và rate-limit đăng nhập sai theo IP/username
+        String ipAddress = session.getIpAddress();
+        long remainingTime = loginRateLimiterService.getLoginBlockRemainingSeconds(ipAddress, username);
         if (remainingTime > 0) {
             sendMessageLoginFail(session, GameString.createLoginCooldownMessage(remainingTime));
             return;
@@ -173,9 +174,14 @@ public class AuthMessageHandler extends BaseMessageHandler {
 
         AccountDTO accountDTO = accountDAO.findByUsernameAndPassword(username, password);
         if (accountDTO == null) {
+            boolean blocked = loginRateLimiterService.recordLoginFailure(ipAddress, username);
             sendMessageLoginFail(session, GameString.LOGIN_FAILED);
+            if (blocked) {
+                session.closeChannel();
+            }
             return;
         }
+        loginRateLimiterService.clearLoginFailures(ipAddress, username);
         if (accountDTO.getStatus().equals(AccountStatus.LOCKED)) {
             sendMessageLoginFail(session, GameString.ACCOUNT_LOCKED);
             return;
