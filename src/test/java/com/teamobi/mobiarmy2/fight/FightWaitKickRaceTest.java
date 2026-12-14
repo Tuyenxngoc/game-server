@@ -148,6 +148,55 @@ class FightWaitKickRaceTest {
         fw.leaveTeam(owner.getUserId());
     }
 
+    @Test
+    void roomOwnerCannotSelfKickAndBoardRemainsJoinable() throws Exception {
+        Room room = createContinuousBossRoom();
+        FightWait fw = room.getFightWaits()[0];
+
+        User owner = createUser(1);
+        User bot = BotFactory.createBot(10, 0);
+        fw.addUser(owner);
+        fw.addBot(bot);
+
+        // Chủ phòng tự kick chính mình -> phải bị bỏ qua, không làm mất chủ phòng hay brick bàn
+        assertDoesNotThrow(() -> fw.kickPlayer(owner.getUserId(), owner.getUserId()));
+        assertEquals(owner, fw.getRoomOwner());
+        assertEquals(2, fw.getNumPlayers());
+        assertEquals(fw, owner.getFightWait());
+
+        // Người chơi khác vẫn vào bàn bình thường, không NPE
+        User newcomer = createUser(2);
+        assertDoesNotThrow(() -> fw.addUser(newcomer));
+        assertEquals(3, fw.getNumPlayers());
+        assertEquals(owner, fw.getRoomOwner());
+
+        fw.leaveTeam(newcomer.getUserId());
+        fw.leaveTeam(owner.getUserId());
+    }
+
+    @Test
+    void addUserRecoversRoomOwnerIfBossSlotWasEmpty() throws Exception {
+        Room room = createContinuousBossRoom();
+        FightWait fw = room.getFightWaits()[0];
+
+        User owner = createUser(1);
+        User bot = BotFactory.createBot(10, 0);
+        fw.addUser(owner);
+        fw.addBot(bot);
+
+        // Phòng thủ: giả lập trạng thái xấu khi slot chủ phòng bị null nhưng bàn vẫn còn bot
+        fw.getUsers()[0] = null;
+        setField(fw, "numPlayers", (byte) 1);
+        assertNull(fw.getRoomOwner());
+
+        User newcomer = createUser(2);
+        assertDoesNotThrow(() -> fw.addUser(newcomer));
+        assertEquals(newcomer, fw.getRoomOwner());
+        assertEquals(2, fw.getNumPlayers());
+
+        fw.leaveTeam(newcomer.getUserId());
+    }
+
     private Room createContinuousBossRoom() {
         return new Room((byte) 0, (byte) 5, 100, 100, (byte) 30, (byte) 39,
                 null, true, (byte) 1, (byte) 8, (byte) 8, (byte) 0);

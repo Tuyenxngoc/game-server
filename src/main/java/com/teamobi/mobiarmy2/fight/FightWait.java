@@ -657,7 +657,7 @@ public class FightWait {
     }
 
     public synchronized void kickPlayer(int userId, int targetUserId) {
-        if (started) {
+        if (started || targetUserId == userId) {
             return;
         }
 
@@ -667,7 +667,7 @@ public class FightWait {
         }
 
         int index = getUserIndexByUserId(targetUserId);
-        if (index == -1) {
+        if (index == -1 || index == bossIndex) {
             return;
         }
 
@@ -682,7 +682,11 @@ public class FightWait {
 
         sendMessageKick(index, GameString.KICKED_BY_HOST);
         handleUserRemoval(index);
-        notifyPlayerLeave(targetUserId);
+        if (numPlayers <= 0 || !hasHumanPlayer()) {
+            refreshFightWait();
+        } else {
+            notifyPlayerLeave(targetUserId);
+        }
     }
 
     public synchronized void handleKickPlayer(long matchId, int targetUserId, int index, String message) {
@@ -1135,12 +1139,18 @@ public class FightWait {
         readies[bestLocation] = false;
         numPlayers++;
 
+        User owner = getRoomOwner();
+        if (owner == null) {
+            changeBoss(bestLocation);
+            owner = us;
+        }
+
         //Lưu thời gian gần nhất vào phòng của người chơi
         lastPlayerJoinTime = System.currentTimeMillis();
 
         ms = new Message(Cmd.JOIN_BOARD);
         ds = ms.writer();
-        ds.writeInt(getRoomOwner().getUserId());
+        ds.writeInt(owner.getUserId());
         ds.writeInt(money);
         ds.writeByte(mapId);
         ds.writeByte(0);//GameMode
