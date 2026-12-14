@@ -44,19 +44,42 @@ public class ExchangeLimitManager {
     }
 
     public boolean isGoldLimitReached(int vipLevel) {
+        if (vipLevel < 0 || vipLevel >= goldCounters.length) {
+            return true;
+        }
         return goldCounters[vipLevel].get() >= MAX_GOLD_PER_VIP[vipLevel];
     }
 
-    public void incrementGoldCount(int vipLevel) {
-        goldCounters[vipLevel].getAndIncrement();
+    public boolean tryAcquireGoldSlot(int vipLevel) {
+        return tryAcquireSlot(goldCounters, MAX_GOLD_PER_VIP, vipLevel);
     }
 
     public boolean isSilverLimitReached(int vipLevel) {
+        if (vipLevel < 0 || vipLevel >= silverCounters.length) {
+            return true;
+        }
         return silverCounters[vipLevel].get() >= MAX_SILVER_PER_VIP[vipLevel];
     }
 
-    public void incrementSilverCount(int vipLevel) {
-        silverCounters[vipLevel].getAndIncrement();
+    public boolean tryAcquireSilverSlot(int vipLevel) {
+        return tryAcquireSlot(silverCounters, MAX_SILVER_PER_VIP, vipLevel);
+    }
+
+    private boolean tryAcquireSlot(AtomicInteger[] counters, int[] limits, int vipLevel) {
+        if (vipLevel < 0 || vipLevel >= counters.length) {
+            return false;
+        }
+        AtomicInteger counter = counters[vipLevel];
+        int limit = limits[vipLevel];
+        while (true) {
+            int current = counter.get();
+            if (current >= limit) {
+                return false;
+            }
+            if (counter.compareAndSet(current, current + 1)) {
+                return true;
+            }
+        }
     }
 
     public void resetCounters() {

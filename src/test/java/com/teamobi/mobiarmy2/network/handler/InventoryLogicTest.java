@@ -32,6 +32,10 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -668,5 +672,95 @@ class InventoryLogicTest {
         assertEquals(0, user.getInventorySpecialItemCount(gem.getId()), "Must consume merged total of 4 gems");
         assertFalse(user.hasEquipment(requiredGun.getEquipmentId(), (byte) 0), "Must consume required equipment");
         assertTrue(user.hasEquipment(resultGun.getEquipmentId(), (byte) 1), "Must grant crafted equipment at vipLevel + 1");
+    }
+
+    @Test
+    void concurrentBanhChungVip3GoldExchangeNeverExceedsServerLimit() throws Exception {
+        SpecialItem banhChung = new SpecialItem();
+        banhChung.setId((byte) 86);
+        banhChung.setName("Banh chung");
+        banhChung.setDetail("tet");
+        banhChung.setUsable(true);
+        SpecialItemManager.SPECIAL_ITEMS.put((byte) 86, banhChung);
+
+        for (byte equipType = 0; equipType < 5; equipType++) {
+            Equipment equip = createTemplateEquipment((short) (30 + equipType), equipType, 0, -1, false);
+            equip.setCharacterId((byte) 0);
+            equip.setEquipIndex((short) (30 + equipType));
+            EquipmentManager.addEquipment(equip);
+        }
+
+        ServerConfig tetConfig = new ServerConfig();
+        tetConfig.setTet(true);
+        ExchangeLimitManager limitManager = new ExchangeLimitManager();
+        MessageSender concurrentSender = new MessageSender(null) {
+            @Override
+            public void sendTo(Session session, Message ms) {
+            }
+
+            @Override
+            public void sendTo(User user, Message ms) {
+            }
+        };
+        InventoryMessageHandler handler = new InventoryMessageHandler(concurrentSender, tetConfig, limitManager);
+
+        int playerCount = 16;
+        List<User> users = new ArrayList<>(playerCount);
+        List<Session> sessions = new ArrayList<>(playerCount);
+
+        ByteArrayOutputStream select150 = new ByteArrayOutputStream();
+        DataOutputStream s150Dos = new DataOutputStream(select150);
+        s150Dos.writeByte(0);
+        s150Dos.writeByte(1);
+        s150Dos.writeInt(86);
+        s150Dos.writeByte(150);
+        s150Dos.flush();
+        byte[] selectPayload = select150.toByteArray();
+
+        for (int i = 0; i < playerCount; i++) {
+            User user = newUser(i + 1);
+            user.getSpecialItemChest().put((byte) 86, new SpecialItemChest((short) 150, banhChung));
+            Session session = newSession(user);
+            // All players pass the confirmation step while slots are still available
+            handler.imbueGem(session, new Message(Cmd.IMBUE, selectPayload));
+            assertNotNull(session.getInventoryTransactionState().getUserAction());
+            users.add(user);
+            sessions.add(session);
+        }
+
+        CountDownLatch ready = new CountDownLatch(playerCount);
+        CountDownLatch start = new CountDownLatch(1);
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            List<Future<?>> futures = new ArrayList<>(playerCount);
+            for (Session session : sessions) {
+                futures.add(executor.submit(() -> {
+                    ready.countDown();
+                    try {
+                        start.await();
+                        handler.imbueGem(session, new Message(Cmd.IMBUE, new byte[]{1}));
+                    } catch (Exception e) {
+                        throw new RuntimeException(e);
+                    }
+                }));
+            }
+            ready.await();
+            start.countDown();
+            for (Future<?> future : futures) {
+                future.get();
+            }
+        }
+
+        int winners = 0;
+        for (User user : users) {
+            if (user.getEquipmentChest().size() == 5) {
+                winners++;
+                assertEquals(0, user.getInventorySpecialItemCount((byte) 86));
+            } else {
+                assertEquals(0, user.getEquipmentChest().size());
+                assertEquals(150, user.getInventorySpecialItemCount((byte) 86));
+            }
+        }
+        assertEquals(2, winners, "VIP-3 Gold exchange must allow at most 2 winners per 3-hour cycle");
+        assertTrue(limitManager.isGoldLimitReached(2));
     }
 }

@@ -417,7 +417,7 @@ public class InventoryMessageHandler extends BaseMessageHandler {
                     return;
                 }
                 if (specialItemChest.getQuantity() == 50) {
-                    if (exchangeLimitManager.isGoldLimitReached(0)) {
+                    if (!exchangeLimitManager.tryAcquireGoldSlot(0)) {
                         messageSender.sendServerMessage(us(session), "Đã hết số lượng trang bị vàng cấp 1");
                         return;
                     }
@@ -438,12 +438,10 @@ public class InventoryMessageHandler extends BaseMessageHandler {
                         us(session).addEquipment(newEquip);
                     }
 
-                    exchangeLimitManager.incrementGoldCount(0);
-
                     us(session).updateInventory(null, null, null, List.of(specialItemChest));
                     messageSender.sendServerMessage(us(session), GameString.NEW_YEAR_EVENT_GIFT_MESSAGE);
                 } else if (specialItemChest.getQuantity() == 100) {
-                    if (exchangeLimitManager.isGoldLimitReached(1)) {
+                    if (!exchangeLimitManager.tryAcquireGoldSlot(1)) {
                         messageSender.sendServerMessage(us(session), "Đã hết số lượng trang bị vàng cấp 2");
                         return;
                     }
@@ -464,12 +462,10 @@ public class InventoryMessageHandler extends BaseMessageHandler {
                         us(session).addEquipment(newEquip);
                     }
 
-                    exchangeLimitManager.incrementGoldCount(1);
-
                     us(session).updateInventory(null, null, null, List.of(specialItemChest));
                     messageSender.sendServerMessage(us(session), GameString.NEW_YEAR_EVENT_GIFT_MESSAGE);
                 } else if (specialItemChest.getQuantity() == 150) {
-                    if (exchangeLimitManager.isGoldLimitReached(2)) {
+                    if (!exchangeLimitManager.tryAcquireGoldSlot(2)) {
                         messageSender.sendServerMessage(us(session), "Đã hết số lượng trang bị vàng cấp 3");
                         return;
                     }
@@ -490,8 +486,6 @@ public class InventoryMessageHandler extends BaseMessageHandler {
                         us(session).addEquipment(newEquip);
                     }
 
-                    exchangeLimitManager.incrementGoldCount(2);
-
                     us(session).updateInventory(null, null, null, List.of(specialItemChest));
                     messageSender.sendServerMessage(us(session), GameString.NEW_YEAR_EVENT_GIFT_MESSAGE);
                 }
@@ -510,7 +504,7 @@ public class InventoryMessageHandler extends BaseMessageHandler {
                     return;
                 }
                 if (specialItemChest.getQuantity() == 50) {
-                    if (exchangeLimitManager.isSilverLimitReached(0)) {
+                    if (!exchangeLimitManager.tryAcquireSilverSlot(0)) {
                         messageSender.sendServerMessage(us(session), "Đã hết số lượng trang bị bạc cấp 1");
                         return;
                     }
@@ -542,12 +536,10 @@ public class InventoryMessageHandler extends BaseMessageHandler {
                         us(session).addEquipment(newEquipment);
                     }
 
-                    exchangeLimitManager.incrementSilverCount(0);
-
                     us(session).updateInventory(null, null, null, List.of(specialItemChest));
                     messageSender.sendServerMessage(us(session), GameString.NEW_YEAR_EVENT_GIFT_MESSAGE);
                 } else if (specialItemChest.getQuantity() == 100) {
-                    if (exchangeLimitManager.isSilverLimitReached(1)) {
+                    if (!exchangeLimitManager.tryAcquireSilverSlot(1)) {
                         messageSender.sendServerMessage(us(session), "Đã hết số lượng trang bị bạc cấp 2");
                         return;
                     }
@@ -579,12 +571,10 @@ public class InventoryMessageHandler extends BaseMessageHandler {
                         us(session).addEquipment(newEquipment);
                     }
 
-                    exchangeLimitManager.incrementSilverCount(1);
-
                     us(session).updateInventory(null, null, null, List.of(specialItemChest));
                     messageSender.sendServerMessage(us(session), GameString.NEW_YEAR_EVENT_GIFT_MESSAGE);
                 } else if (specialItemChest.getQuantity() == 150) {
-                    if (exchangeLimitManager.isSilverLimitReached(2)) {
+                    if (!exchangeLimitManager.tryAcquireSilverSlot(2)) {
                         messageSender.sendServerMessage(us(session), "Đã hết số lượng trang bị bạc cấp 3");
                         return;
                     }
@@ -615,8 +605,6 @@ public class InventoryMessageHandler extends BaseMessageHandler {
 
                         us(session).addEquipment(newEquipment);
                     }
-
-                    exchangeLimitManager.incrementSilverCount(2);
 
                     us(session).updateInventory(null, null, null, List.of(specialItemChest));
                     messageSender.sendServerMessage(us(session), GameString.NEW_YEAR_EVENT_GIFT_MESSAGE);
