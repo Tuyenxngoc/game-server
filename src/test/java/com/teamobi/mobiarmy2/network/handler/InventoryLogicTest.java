@@ -56,14 +56,14 @@ class InventoryLogicTest {
         originalSaleIndexToId = new ArrayList<>(EquipmentManager.SALE_INDEX_TO_ID);
         originalEquipsByCharAndType = new HashMap<>(EquipmentManager.EQUIPMENTS_BY_CHARACTER_AND_TYPE);
         originalSpecialItems = new HashMap<>(SpecialItemManager.SPECIAL_ITEMS);
-        originalFabricateItems = new ArrayList<>(FabricateItemManager.FABRICATE_ITEMS);
+        originalFabricateItems = FabricateItemManager.snapshot();
         originalFormulas = new HashMap<>(FormulaManager.FORMULAS);
 
         EquipmentManager.EQUIPMENTS.clear();
         EquipmentManager.SALE_INDEX_TO_ID.clear();
         EquipmentManager.EQUIPMENTS_BY_CHARACTER_AND_TYPE.clear();
         SpecialItemManager.SPECIAL_ITEMS.clear();
-        FabricateItemManager.FABRICATE_ITEMS.clear();
+        FabricateItemManager.clear();
         FormulaManager.FORMULAS.clear();
 
         sentMessages = new ArrayList<>();
@@ -90,8 +90,7 @@ class InventoryLogicTest {
         EquipmentManager.EQUIPMENTS_BY_CHARACTER_AND_TYPE.putAll(originalEquipsByCharAndType);
         SpecialItemManager.SPECIAL_ITEMS.clear();
         SpecialItemManager.SPECIAL_ITEMS.putAll(originalSpecialItems);
-        FabricateItemManager.FABRICATE_ITEMS.clear();
-        FabricateItemManager.FABRICATE_ITEMS.addAll(originalFabricateItems);
+        FabricateItemManager.restore(originalFabricateItems);
         FormulaManager.FORMULAS.clear();
         FormulaManager.FORMULAS.putAll(originalFormulas);
     }
@@ -762,5 +761,386 @@ class InventoryLogicTest {
         }
         assertEquals(2, winners, "VIP-3 Gold exchange must allow at most 2 winners per 3-hour cycle");
         assertTrue(limitManager.isGoldLimitReached(2));
+    }
+
+    private SpecialItem createSpecialItem(byte id, String name) {
+        SpecialItem item = new SpecialItem();
+        item.setId(id);
+        item.setName(name);
+        item.setDetail(name + " detail");
+        SpecialItemManager.SPECIAL_ITEMS.put(id, item);
+        return item;
+    }
+
+    private Message createImbueSelectMessage(int[][] itemIdAndQty) throws IOException {
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        DataOutputStream dos = new DataOutputStream(bos);
+        dos.writeByte(0);
+        dos.writeByte(itemIdAndQty.length);
+        for (int[] pair : itemIdAndQty) {
+            dos.writeInt(pair[0]);
+            dos.writeByte(pair[1]);
+        }
+        dos.flush();
+        return new Message(Cmd.IMBUE, bos.toByteArray());
+    }
+
+    @Test
+    void fabricateItemDeductsRequiredCurrencyAndItemsAndGrantsRewards() throws IOException {
+        SpecialItem matA = createSpecialItem((byte) 60, "MatA");
+        SpecialItem matB = createSpecialItem((byte) 61, "MatB");
+        SpecialItem rewardItem = createSpecialItem((byte) 62, "RewardBox");
+
+        com.teamobi.mobiarmy2.entity.FabricateItem recipe = new com.teamobi.mobiarmy2.entity.FabricateItem();
+        recipe.setId(1);
+        recipe.setXuRequire(5_000);
+        recipe.setLuongRequire(10);
+        recipe.getItemRequire().add(new SpecialItemChest((short) 2, matA));
+        recipe.getItemRequire().add(new SpecialItemChest((short) 3, matB));
+        recipe.setRewardXu(1_000);
+        recipe.setRewardLuong(2);
+        recipe.setRewardCup(5);
+        recipe.setRewardExp(200);
+        recipe.getRewardItem().add(new SpecialItemChest((short) 4, rewardItem));
+        recipe.setConfirmationMessage("Confirm craft?");
+        recipe.setCompletionMessage("Crafted!");
+        FabricateItemManager.register(recipe);
+
+        User user = newUser(1);
+        user.setXu(10_000);
+        user.setLuong(20);
+        user.setCup(50);
+        user.getSpecialItemChest().put((byte) 60, new SpecialItemChest((short) 5, matA));
+        user.getSpecialItemChest().put((byte) 61, new SpecialItemChest((short) 3, matB));
+
+        Session session = newSession(user);
+        InventoryMessageHandler handler = new InventoryMessageHandler(recordingSender, null, null);
+
+        handler.imbueGem(session, createImbueSelectMessage(new int[][]{{60, 2}, {61, 3}}));
+        assertNotNull(session.getInventoryTransactionState().getFabricateItem());
+
+        handler.imbueGem(session, new Message(Cmd.IMBUE, new byte[]{1}));
+
+        assertEquals(6_000, user.getXu(), "Xu should reflect -5000 require + 1000 reward");
+        assertEquals(12, user.getLuong(), "Luong should reflect -10 require + 2 reward");
+        assertEquals(55, user.getCup());
+        assertEquals(200, user.getCurrentXp());
+        assertEquals(3, user.getInventorySpecialItemCount((byte) 60));
+        assertEquals(0, user.getInventorySpecialItemCount((byte) 61));
+        assertEquals(4, user.getInventorySpecialItemCount((byte) 62));
+        assertEquals("Crafted!", lastServerMessage());
+    }
+
+    @Test
+    void fabricateItemRejectsInsufficientCurrencyAtConfirmAndExecute() throws IOException {
+        SpecialItem matA = createSpecialItem((byte) 60, "MatA");
+        SpecialItem rewardItem = createSpecialItem((byte) 62, "RewardBox");
+
+        com.teamobi.mobiarmy2.entity.FabricateItem recipe = new com.teamobi.mobiarmy2.entity.FabricateItem();
+        recipe.setId(2);
+        recipe.setXuRequire(5_000);
+        recipe.setLuongRequire(10);
+        recipe.getItemRequire().add(new SpecialItemChest((short) 2, matA));
+        recipe.getRewardItem().add(new SpecialItemChest((short) 1, rewardItem));
+        recipe.setConfirmationMessage("Confirm?");
+        recipe.setCompletionMessage("Done!");
+        FabricateItemManager.register(recipe);
+
+        User user = newUser(1);
+        user.setXu(4_999);
+        user.setLuong(10);
+        user.getSpecialItemChest().put((byte) 60, new SpecialItemChest((short) 2, matA));
+
+        Session session = newSession(user);
+        InventoryMessageHandler handler = new InventoryMessageHandler(recordingSender, null, null);
+
+        // Fail at confirm when xu < xuRequire
+        handler.imbueGem(session, createImbueSelectMessage(new int[][]{{60, 2}}));
+        assertNull(session.getInventoryTransactionState().getUserAction());
+        assertEquals(GameString.INSUFFICIENT_FUNDS, lastServerMessage());
+
+        // Pass confirm when currency is sufficient, then spend luong before execute
+        user.setXu(5_000);
+        handler.imbueGem(session, createImbueSelectMessage(new int[][]{{60, 2}}));
+        assertNotNull(session.getInventoryTransactionState().getUserAction());
+
+        user.setLuong(9);
+        handler.imbueGem(session, new Message(Cmd.IMBUE, new byte[]{1}));
+
+        assertEquals(GameString.INSUFFICIENT_FUNDS, lastServerMessage());
+        assertEquals(5_000, user.getXu());
+        assertEquals(9, user.getLuong());
+        assertEquals(2, user.getInventorySpecialItemCount((byte) 60));
+        assertEquals(0, user.getInventorySpecialItemCount((byte) 62));
+    }
+
+    @Test
+    void fabricateItemDoesNotMatchSubsetWhenExtraItemIsInvalid() throws IOException {
+        SpecialItem matA = createSpecialItem((byte) 60, "MatA");
+        SpecialItem matB = createSpecialItem((byte) 61, "MatB");
+
+        com.teamobi.mobiarmy2.entity.FabricateItem recipe = new com.teamobi.mobiarmy2.entity.FabricateItem();
+        recipe.setId(3);
+        recipe.getItemRequire().add(new SpecialItemChest((short) 1, matA));
+        recipe.setConfirmationMessage("Confirm A?");
+        recipe.setCompletionMessage(null);
+        FabricateItemManager.register(recipe);
+
+        User user = newUser(1);
+        user.getSpecialItemChest().put((byte) 60, new SpecialItemChest((short) 1, matA));
+        user.getSpecialItemChest().put((byte) 61, new SpecialItemChest((short) 1, matB));
+
+        Session session = newSession(user);
+        InventoryMessageHandler handler = new InventoryMessageHandler(recordingSender, null, null);
+
+        // Request matA(1) + matB(5) while user only has matB(1): must reject, not match recipe for matA(1)
+        handler.imbueGem(session, createImbueSelectMessage(new int[][]{{60, 1}, {61, 5}}));
+        assertNull(session.getInventoryTransactionState().getUserAction());
+        assertEquals(GameString.COMBINE_ERROR, lastServerMessage());
+    }
+
+    @Test
+    void fabricateItemRejectsRewardExceedingMaxQuantityAndHandlesNullMessages() throws IOException {
+        SpecialItem matA = createSpecialItem((byte) 60, "MatA");
+        SpecialItem rewardItem = createSpecialItem((byte) 62, "RewardBox");
+
+        com.teamobi.mobiarmy2.entity.FabricateItem recipe = new com.teamobi.mobiarmy2.entity.FabricateItem();
+        recipe.setId(4);
+        recipe.getItemRequire().add(new SpecialItemChest((short) 1, matA));
+        recipe.getRewardItem().add(new SpecialItemChest((short) 5, rewardItem));
+        recipe.setConfirmationMessage(null);
+        recipe.setCompletionMessage(null);
+        FabricateItemManager.register(recipe);
+
+        User user = newUser(1);
+        user.getSpecialItemChest().put((byte) 60, new SpecialItemChest((short) 2, matA));
+        user.getSpecialItemChest().put((byte) 62, new SpecialItemChest((short) (GameConstants.MAX_QUANTITY - 2), rewardItem));
+
+        Session session = newSession(user);
+        InventoryMessageHandler handler = new InventoryMessageHandler(recordingSender, null, null);
+
+        // Exceeds MAX_QUANTITY -> rejected
+        handler.imbueGem(session, createImbueSelectMessage(new int[][]{{60, 1}}));
+        assertNull(session.getInventoryTransactionState().getUserAction());
+        assertEquals(GameString.CHEST_NO_SPACE, lastServerMessage());
+
+        // Fits within MAX_QUANTITY and null messages do not throw NPE
+        user.getSpecialItemChest().put((byte) 62, new SpecialItemChest((short) 10, rewardItem));
+        assertDoesNotThrow(() -> {
+            handler.imbueGem(session, createImbueSelectMessage(new int[][]{{60, 1}}));
+            handler.imbueGem(session, new Message(Cmd.IMBUE, new byte[]{1}));
+        });
+        assertEquals(1, user.getInventorySpecialItemCount((byte) 60));
+        assertEquals(15, user.getInventorySpecialItemCount((byte) 62));
+    }
+
+    @Test
+    void fabricateItemManagerRejectsDuplicateRequireAndRespectsActiveTimeWindow() throws IOException {
+        SpecialItem matA = createSpecialItem((byte) 60, "MatA");
+        SpecialItem rewardItem = createSpecialItem((byte) 62, "RewardBox");
+
+        LocalDateTime start = LocalDateTime.of(2026, 12, 15, 10, 0);
+        LocalDateTime end = LocalDateTime.of(2026, 12, 15, 20, 0);
+
+        com.teamobi.mobiarmy2.entity.FabricateItem recipe1 = new com.teamobi.mobiarmy2.entity.FabricateItem();
+        recipe1.setId(10);
+        recipe1.getItemRequire().add(new SpecialItemChest((short) 2, matA));
+        recipe1.getRewardItem().add(new SpecialItemChest((short) 1, rewardItem));
+        recipe1.setStartTime(start);
+        recipe1.setEndTime(end);
+        recipe1.setConfirmationMessage("Event craft?");
+        recipe1.setCompletionMessage("Event done!");
+        assertTrue(FabricateItemManager.register(recipe1));
+
+        // Duplicate item_require must be rejected
+        com.teamobi.mobiarmy2.entity.FabricateItem duplicate = new com.teamobi.mobiarmy2.entity.FabricateItem();
+        duplicate.setId(11);
+        duplicate.getItemRequire().add(new SpecialItemChest((short) 2, matA));
+        assertFalse(FabricateItemManager.register(duplicate));
+
+        List<SpecialItemChest> selected = List.of(new SpecialItemChest((short) 2, matA));
+        assertNull(FabricateItemManager.match(selected, start.minusMinutes(1)));
+        assertNotNull(FabricateItemManager.match(selected, start.plusHours(1)));
+        assertNull(FabricateItemManager.match(selected, end.plusMinutes(1)));
+
+        recipe1.setActive(false);
+        assertNull(FabricateItemManager.match(selected, start.plusHours(1)));
+    }
+
+    @Test
+    void fabricateItemSupportsBatchCraftingAndRespectsAllowBatchFlag() throws IOException {
+        SpecialItem matA = createSpecialItem((byte) 60, "MatA");
+        SpecialItem matB = createSpecialItem((byte) 61, "MatB");
+        SpecialItem rewardItem = createSpecialItem((byte) 62, "RewardBox");
+
+        com.teamobi.mobiarmy2.entity.FabricateItem recipe = new com.teamobi.mobiarmy2.entity.FabricateItem();
+        recipe.setId(20);
+        recipe.setXuRequire(1_000);
+        recipe.setLuongRequire(2);
+        recipe.getItemRequire().add(new SpecialItemChest((short) 2, matA));
+        recipe.getItemRequire().add(new SpecialItemChest((short) 3, matB));
+        recipe.setRewardXu(500);
+        recipe.getRewardItem().add(new SpecialItemChest((short) 1, rewardItem));
+        recipe.setConfirmationMessage("Craft box?");
+        recipe.setCompletionMessage("Done!");
+        recipe.setAllowBatch(true);
+        FabricateItemManager.register(recipe);
+
+        User user = newUser(1);
+        user.setXu(10_000);
+        user.setLuong(10);
+        user.getSpecialItemChest().put((byte) 60, new SpecialItemChest((short) 10, matA));
+        user.getSpecialItemChest().put((byte) 61, new SpecialItemChest((short) 15, matB));
+
+        Session session = newSession(user);
+        InventoryMessageHandler handler = new InventoryMessageHandler(recordingSender, null, null);
+
+        // Select 3x batch: matA(6) + matB(9)
+        handler.imbueGem(session, createImbueSelectMessage(new int[][]{{60, 6}, {61, 9}}));
+        assertEquals(3, session.getInventoryTransactionState().getFabricateBatchCount());
+
+        handler.imbueGem(session, new Message(Cmd.IMBUE, new byte[]{1}));
+
+        assertEquals(8_500, user.getXu(), "Xu should be 10000 - 3000 + 1500");
+        assertEquals(4, user.getLuong(), "Luong should be 10 - 6");
+        assertEquals(4, user.getInventorySpecialItemCount((byte) 60));
+        assertEquals(6, user.getInventorySpecialItemCount((byte) 61));
+        assertEquals(3, user.getInventorySpecialItemCount((byte) 62));
+
+        // Disable batch -> 2x selection must not match
+        recipe.setAllowBatch(false);
+        handler.imbueGem(session, createImbueSelectMessage(new int[][]{{60, 4}, {61, 6}}));
+        assertNull(session.getInventoryTransactionState().getUserAction());
+        assertEquals(GameString.COMBINE_ERROR, lastServerMessage());
+    }
+
+    @Test
+    void fabricateItemAppliesSuccessRatePerBatchRoll() throws IOException {
+        SpecialItem matA = createSpecialItem((byte) 60, "MatA");
+        SpecialItem rewardItem = createSpecialItem((byte) 62, "RewardBox");
+
+        com.teamobi.mobiarmy2.entity.FabricateItem recipe = new com.teamobi.mobiarmy2.entity.FabricateItem();
+        recipe.setId(30);
+        recipe.setXuRequire(1_000);
+        recipe.getItemRequire().add(new SpecialItemChest((short) 1, matA));
+        recipe.setRewardXu(500);
+        recipe.getRewardItem().add(new SpecialItemChest((short) 2, rewardItem));
+        recipe.setSuccessRate(50);
+        recipe.setConfirmationMessage("Craft?");
+        recipe.setCompletionMessage("Success");
+        FabricateItemManager.register(recipe);
+
+        // Controlled rolls: 10 (pass), 80 (fail), 49 (pass) -> 2/3 succeed; then 90 (fail) -> 0/1
+        int[] rolls = {10, 80, 49, 90};
+        int[] rollIdx = {0};
+        InventoryMessageHandler handler = new InventoryMessageHandler(recordingSender, null, null) {
+            @Override
+            protected int nextFabricateRoll() {
+                return rolls[rollIdx[0]++];
+            }
+        };
+
+        User user = newUser(1);
+        user.setXu(10_000);
+        user.getSpecialItemChest().put((byte) 60, new SpecialItemChest((short) 4, matA));
+        Session session = newSession(user);
+
+        // Batch x3 -> 2 succeed, 1 fails
+        handler.imbueGem(session, createImbueSelectMessage(new int[][]{{60, 3}}));
+        handler.imbueGem(session, new Message(Cmd.IMBUE, new byte[]{1}));
+
+        assertEquals(8_000, user.getXu(), "Xu: 10000 - 3000 + 1000");
+        assertEquals(1, user.getInventorySpecialItemCount((byte) 60));
+        assertEquals(4, user.getInventorySpecialItemCount((byte) 62), "2 successes * 2 reward items");
+        assertEquals("Success (2/3)", lastServerMessage());
+
+        // Single craft -> fails (roll 90 >= 50)
+        handler.imbueGem(session, createImbueSelectMessage(new int[][]{{60, 1}}));
+        handler.imbueGem(session, new Message(Cmd.IMBUE, new byte[]{1}));
+
+        assertEquals(7_000, user.getXu(), "Xu still deducted on failure");
+        assertEquals(0, user.getInventorySpecialItemCount((byte) 60));
+        assertEquals(4, user.getInventorySpecialItemCount((byte) 62), "No reward on failure");
+        assertEquals(GameString.COMBINE_FAILURE, lastServerMessage());
+    }
+
+    @Test
+    void fabricateItemEnforcesDailyAndGlobalLimitsAtomically() throws Exception {
+        SpecialItem matA = createSpecialItem((byte) 60, "MatA");
+        SpecialItem rewardItem = createSpecialItem((byte) 62, "RewardBox");
+
+        com.teamobi.mobiarmy2.entity.FabricateItem recipe = new com.teamobi.mobiarmy2.entity.FabricateItem();
+        recipe.setId(40);
+        recipe.getItemRequire().add(new SpecialItemChest((short) 1, matA));
+        recipe.getRewardItem().add(new SpecialItemChest((short) 1, rewardItem));
+        recipe.setDailyLimit(1);
+        recipe.setGlobalLimit(3);
+        recipe.setConfirmationMessage("Limited craft?");
+        recipe.setCompletionMessage("OK");
+        FabricateItemManager.register(recipe);
+
+        LocalDateTime[] clock = {LocalDateTime.of(2026, 12, 15, 12, 0)};
+        InventoryMessageHandler handler = new InventoryMessageHandler(recordingSender, null, null) {
+            @Override
+            protected LocalDateTime currentDateTime() {
+                return clock[0];
+            }
+        };
+
+        // 8 concurrent users try to craft when globalLimit = 3
+        int playerCount = 8;
+        List<User> users = new ArrayList<>();
+        List<Session> sessions = new ArrayList<>();
+        for (int i = 0; i < playerCount; i++) {
+            User u = newUser(100 + i);
+            u.getSpecialItemChest().put((byte) 60, new SpecialItemChest((short) 2, matA));
+            Session s = newSession(u);
+            handler.imbueGem(s, createImbueSelectMessage(new int[][]{{60, 1}}));
+            users.add(u);
+            sessions.add(s);
+        }
+
+        CountDownLatch ready = new CountDownLatch(playerCount);
+        CountDownLatch start = new CountDownLatch(1);
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            List<Future<?>> futures = new ArrayList<>();
+            for (Session s : sessions) {
+                futures.add(executor.submit(() -> {
+                    ready.countDown();
+                    try {
+                        start.await();
+                        handler.imbueGem(s, new Message(Cmd.IMBUE, new byte[]{1}));
+                    } catch (Exception e) {
+                        throw new RuntimeException(e);
+                    }
+                }));
+            }
+            ready.await();
+            start.countDown();
+            for (Future<?> f : futures) {
+                f.get();
+            }
+        }
+
+        int winners = 0;
+        for (User u : users) {
+            if (u.getInventorySpecialItemCount((byte) 62) == 1) {
+                winners++;
+            }
+        }
+        assertEquals(3, winners, "Global limit must allow at most 3 crafts");
+
+        // Advance to next day -> limits reset automatically
+        clock[0] = clock[0].plusDays(1);
+        User nextDayUser = users.getFirst();
+        Session nextDaySession = sessions.getFirst();
+        handler.imbueGem(nextDaySession, createImbueSelectMessage(new int[][]{{60, 1}}));
+        handler.imbueGem(nextDaySession, new Message(Cmd.IMBUE, new byte[]{1}));
+
+        // Trying a 2nd time on the same day must be blocked by dailyLimit = 1
+        nextDayUser.getSpecialItemChest().put((byte) 60, new SpecialItemChest((short) 1, matA));
+        handler.imbueGem(nextDaySession, createImbueSelectMessage(new int[][]{{60, 1}}));
+        assertNull(nextDaySession.getInventoryTransactionState().getUserAction());
+        assertEquals(GameString.FABRICATE_LIMIT_REACHED, lastServerMessage());
     }
 }

@@ -77,7 +77,7 @@ class DailyMissionSystemTest {
         }
 
         originalSpecialItems = new HashMap<>(SpecialItemManager.SPECIAL_ITEMS);
-        originalFabricateItems = new ArrayList<>(FabricateItemManager.FABRICATE_ITEMS);
+        originalFabricateItems = FabricateItemManager.snapshot();
 
         sentMessages = new ArrayList<>();
         recordingSender = new MessageSender(null) {
@@ -100,8 +100,7 @@ class DailyMissionSystemTest {
         UserXpManager.LEVEL_XP_REQUIRED_LIST.clear();
         SpecialItemManager.SPECIAL_ITEMS.clear();
         SpecialItemManager.SPECIAL_ITEMS.putAll(originalSpecialItems);
-        FabricateItemManager.FABRICATE_ITEMS.clear();
-        FabricateItemManager.FABRICATE_ITEMS.addAll(originalFabricateItems);
+        FabricateItemManager.restore(originalFabricateItems);
     }
 
     private void loadStandardDailyPool() {
@@ -401,7 +400,7 @@ class DailyMissionSystemTest {
 
         // 3. Successful gem upgrade (even Lv 1 -> Lv 2) credits UPGRADE_GEM; failed upgrade does NOT
         SpecialItemManager.SPECIAL_ITEMS.clear();
-        FabricateItemManager.FABRICATE_ITEMS.clear();
+        FabricateItemManager.clear();
         for (byte id = 0; id <= 2; id++) {
             SpecialItem gem = new SpecialItem();
             gem.setId(id);

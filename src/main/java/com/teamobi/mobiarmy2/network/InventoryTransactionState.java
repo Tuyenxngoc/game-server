@@ -20,6 +20,7 @@ public class InventoryTransactionState {
     private UserAction userAction;
     private int totalTransactionAmount;
     private FabricateItem fabricateItem;
+    private int fabricateBatchCount = 1;
     private final List<EquipmentChest> selectedEquips = new ArrayList<>();
     private final List<SpecialItemChest> selectedSpecialItems = new ArrayList<>();
 }

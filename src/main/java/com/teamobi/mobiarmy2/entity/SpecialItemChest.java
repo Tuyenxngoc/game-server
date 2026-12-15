@@ -66,7 +66,7 @@ public class SpecialItemChest {
         if (this == o) return true;
         if (o == null || getClass() != o.getClass()) return false;
         SpecialItemChest that = (SpecialItemChest) o;
-        return quantity == that.quantity && item.equals(that.item);
+        return quantity == that.quantity && Objects.equals(item, that.item);
     }
 
     @Override

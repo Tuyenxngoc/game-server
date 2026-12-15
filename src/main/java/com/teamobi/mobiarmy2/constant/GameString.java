@@ -37,6 +37,7 @@ public class GameString {
     public static final String ITEM_CRAFT_SUCCESS = "Chế đồ thành công";
     public static final String COMBINE_ERROR = "Không thể kết hợp";
     public static final String COMBINE_FAILURE = "Chúc bạn may mắn lần sau";
+    public static final String FABRICATE_LIMIT_REACHED = "Đã hết lượt ghép vật phẩm này!";
     public static final String GEM_COMBINE_REQUEST = "Bạn có muốn gắn ngọc vào trang bị?";
     public static final String GEM_COMBINE_SUCCESS = "Chúc mừng bạn đã kết hợp thành công";
     public static final String GEM_COMBINE_NO_SLOT = "Trang bị đã chọn không còn đủ chỗ";

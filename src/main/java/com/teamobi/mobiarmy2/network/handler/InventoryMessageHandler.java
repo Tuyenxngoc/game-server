@@ -46,6 +46,14 @@ public class InventoryMessageHandler extends BaseMessageHandler {
         return RandomUtil.nextInt(100);
     }
 
+    protected int nextFabricateRoll() {
+        return RandomUtil.nextInt(100);
+    }
+
+    protected LocalDateTime currentDateTime() {
+        return LocalDateTime.now();
+    }
+
     public void extendItemDuration(Session session, Message ms) throws IOException {
         DataInputStream dis = ms.reader();
         byte action = dis.readByte();
@@ -146,6 +154,7 @@ public class InventoryMessageHandler extends BaseMessageHandler {
             //Đặt lại dữ liệu
             txState.setUserAction(null);
             txState.setFabricateItem(null);
+            txState.setFabricateBatchCount(1);
             equipList.clear();
             specialItemList.clear();
 
@@ -172,7 +181,10 @@ public class InventoryMessageHandler extends BaseMessageHandler {
                 } else {//Trường hợp là ngọc
                     SpecialItemChest specialItem = us(session).getSpecialItemById((byte) id);
                     if (specialItem == null || specialItem.getItem() == null || specialItem.getQuantity() < quantity) {
-                        continue;
+                        equipList.clear();
+                        specialItemList.clear();
+                        messageSender.sendServerMessage(us(session), GameString.COMBINE_ERROR);
+                        return;
                     }
                     boolean alreadySelected = specialItemList.stream()
                             .anyMatch(selected -> selected.getItem().getId() == specialItem.getItem().getId());
@@ -203,11 +215,35 @@ public class InventoryMessageHandler extends BaseMessageHandler {
             }
 
             if (!specialItemList.isEmpty()) {
-                FabricateItem fabricateItem = FabricateItemManager.getFabricateItem(specialItemList);
-                txState.setFabricateItem(fabricateItem);
-                if (fabricateItem != null) {
+                LocalDateTime now = currentDateTime();
+                FabricateItemManager.MatchResult match = FabricateItemManager.match(specialItemList, now);
+                if (match != null) {
+                    FabricateItem fabricateItem = match.recipe();
+                    int batchCount = match.batchCount();
+                    User user = us(session);
+                    if (!hasEnoughCurrencyForFabricate(user, fabricateItem, batchCount)) {
+                        messageSender.sendServerMessage(user, GameString.INSUFFICIENT_FUNDS);
+                        return;
+                    }
+                    if (!canReceiveFabricateRewards(user, fabricateItem, batchCount)) {
+                        messageSender.sendServerMessage(user, GameString.CHEST_NO_SPACE);
+                        return;
+                    }
+                    if (!FabricateItemManager.isWithinLimits(fabricateItem, user.getUserId(), batchCount, now.toLocalDate())) {
+                        messageSender.sendServerMessage(user, GameString.FABRICATE_LIMIT_REACHED);
+                        return;
+                    }
+                    txState.setFabricateItem(fabricateItem);
+                    txState.setFabricateBatchCount(batchCount);
                     txState.setUserAction(UserAction.COMBINE_SPECIAL_ITEM);
-                    sendMessageConfirm(session, fabricateItem.getConfirmationMessage());
+                    String confirmMessage = fabricateItem.getConfirmationMessage();
+                    if (confirmMessage == null) {
+                        confirmMessage = "";
+                    }
+                    if (batchCount > 1 && !confirmMessage.isEmpty()) {
+                        confirmMessage = confirmMessage + " (x" + batchCount + ")";
+                    }
+                    sendMessageConfirm(session, confirmMessage);
                     return;
                 }
 
@@ -312,32 +348,74 @@ public class InventoryMessageHandler extends BaseMessageHandler {
 
                     case COMBINE_SPECIAL_ITEM -> {
                         FabricateItem fabricateItem = txState.getFabricateItem();
-                        if (fabricateItem == null || !hasValidSpecialItems(user, specialItemList)) {
+                        int batchCount = txState.getFabricateBatchCount();
+                        LocalDateTime now = currentDateTime();
+                        if (fabricateItem == null || batchCount <= 0
+                                || !fabricateItem.isAvailableAt(now)
+                                || !hasValidSpecialItems(user, specialItemList)) {
                             messageSender.sendServerMessage(user, GameString.COMBINE_ERROR);
                             return;
                         }
-                        if (fabricateItem.getRewardXu() > 0) {
-                            user.updateXu(fabricateItem.getRewardXu());
+                        if (!hasEnoughCurrencyForFabricate(user, fabricateItem, batchCount)) {
+                            messageSender.sendServerMessage(user, GameString.INSUFFICIENT_FUNDS);
+                            return;
                         }
-                        if (fabricateItem.getRewardLuong() > 0) {
-                            user.updateLuong(fabricateItem.getRewardLuong());
+                        if (!canReceiveFabricateRewards(user, fabricateItem, batchCount)) {
+                            messageSender.sendServerMessage(user, GameString.CHEST_NO_SPACE);
+                            return;
                         }
-                        if (fabricateItem.getRewardCup() > 0) {
-                            user.updateCup(fabricateItem.getRewardCup());
-                        }
-                        if (fabricateItem.getRewardExp() > 0) {
-                            user.updateXp(fabricateItem.getRewardExp());
+                        if (!FabricateItemManager.tryAcquireLimits(fabricateItem, user.getUserId(), batchCount, now.toLocalDate())) {
+                            messageSender.sendServerMessage(user, GameString.FABRICATE_LIMIT_REACHED);
+                            return;
                         }
 
-                        List<SpecialItemChest> addItems = fabricateItem.getRewardItem()
-                                .stream()
-                                .map(SpecialItemChest::new)
-                                .toList();
+                        if (fabricateItem.getXuRequire() > 0) {
+                            user.updateXu(-(int) Math.min((long) fabricateItem.getXuRequire() * batchCount, Integer.MAX_VALUE));
+                        }
+                        if (fabricateItem.getLuongRequire() > 0) {
+                            user.updateLuong(-(int) Math.min((long) fabricateItem.getLuongRequire() * batchCount, Integer.MAX_VALUE));
+                        }
 
+                        int successRate = fabricateItem.getSuccessRate();
+                        int successCount = 0;
+                        if (successRate >= 100) {
+                            successCount = batchCount;
+                        } else if (successRate > 0) {
+                            for (int i = 0; i < batchCount; i++) {
+                                if (nextFabricateRoll() < successRate) {
+                                    successCount++;
+                                }
+                            }
+                        }
+
+                        List<SpecialItemChest> addItems = buildFabricateRewardItems(fabricateItem, successCount);
                         user.updateInventory(null, null, addItems, specialItemList);
 
-                        if (!fabricateItem.getCompletionMessage().isEmpty()) {
-                            messageSender.sendServerMessage(user, fabricateItem.getCompletionMessage());
+                        if (successCount > 0) {
+                            if (fabricateItem.getRewardXu() > 0) {
+                                user.updateXu((int) Math.min((long) fabricateItem.getRewardXu() * successCount, Integer.MAX_VALUE));
+                            }
+                            if (fabricateItem.getRewardLuong() > 0) {
+                                user.updateLuong((int) Math.min((long) fabricateItem.getRewardLuong() * successCount, Integer.MAX_VALUE));
+                            }
+                            if (fabricateItem.getRewardCup() > 0) {
+                                user.updateCup((int) Math.min((long) fabricateItem.getRewardCup() * successCount, Integer.MAX_VALUE));
+                            }
+                            if (fabricateItem.getRewardExp() > 0) {
+                                user.updateXp((int) Math.min((long) fabricateItem.getRewardExp() * successCount, Integer.MAX_VALUE));
+                            }
+
+                            String completionMessage = fabricateItem.getCompletionMessage();
+                            if (batchCount > 1 && successCount < batchCount) {
+                                String msg = (completionMessage != null && !completionMessage.isEmpty())
+                                        ? completionMessage + " (" + successCount + "/" + batchCount + ")"
+                                        : "Ghép thành công " + successCount + "/" + batchCount + " lần!";
+                                messageSender.sendServerMessage(user, msg);
+                            } else if (completionMessage != null && !completionMessage.isEmpty()) {
+                                messageSender.sendServerMessage(user, completionMessage);
+                            }
+                        } else {
+                            messageSender.sendServerMessage(user, GameString.COMBINE_FAILURE);
                         }
                     }
                 }
@@ -345,6 +423,7 @@ public class InventoryMessageHandler extends BaseMessageHandler {
                 //Đặt lại dữ liệu kể cả khi return sớm
                 txState.setUserAction(null);
                 txState.setFabricateItem(null);
+                txState.setFabricateBatchCount(1);
                 txState.setTotalTransactionAmount(0);
                 equipList.clear();
                 specialItemList.clear();
@@ -390,6 +469,59 @@ public class InventoryMessageHandler extends BaseMessageHandler {
             }
         }
         return true;
+    }
+
+    private boolean hasEnoughCurrencyForFabricate(User user, FabricateItem fabricateItem, int batchCount) {
+        if (fabricateItem.getXuRequire() > 0 && (long) fabricateItem.getXuRequire() * batchCount > user.getXu()) {
+            return false;
+        }
+        if (fabricateItem.getLuongRequire() > 0 && (long) fabricateItem.getLuongRequire() * batchCount > user.getLuong()) {
+            return false;
+        }
+        return true;
+    }
+
+    private boolean canReceiveFabricateRewards(User user, FabricateItem fabricateItem, int batchCount) {
+        List<SpecialItemChest> rewardItems = fabricateItem.getRewardItem();
+        if (rewardItems == null || rewardItems.isEmpty() || batchCount <= 0) {
+            return true;
+        }
+        Map<Byte, Long> rewardTotals = new HashMap<>();
+        for (SpecialItemChest reward : rewardItems) {
+            if (reward == null || reward.getItem() == null || reward.getQuantity() <= 0) {
+                continue;
+            }
+            rewardTotals.merge(reward.getItem().getId(), (long) reward.getQuantity() * batchCount, Long::sum);
+        }
+        int newSlotsNeeded = 0;
+        for (Map.Entry<Byte, Long> entry : rewardTotals.entrySet()) {
+            SpecialItemChest existing = user.getSpecialItemById(entry.getKey());
+            if (existing == null) {
+                newSlotsNeeded++;
+                if (entry.getValue() > GameConstants.MAX_QUANTITY) {
+                    return false;
+                }
+            } else if (existing.getQuantity() + entry.getValue() > GameConstants.MAX_QUANTITY) {
+                return false;
+            }
+        }
+        return user.getSpecialItemChest().size() + newSlotsNeeded <= GameConstants.MAX_SPECIAL_ITEM_SLOTS;
+    }
+
+    private List<SpecialItemChest> buildFabricateRewardItems(FabricateItem fabricateItem, int successCount) {
+        if (successCount <= 0 || fabricateItem.getRewardItem() == null || fabricateItem.getRewardItem().isEmpty()) {
+            return List.of();
+        }
+        List<SpecialItemChest> addItems = new ArrayList<>();
+        for (SpecialItemChest reward : fabricateItem.getRewardItem()) {
+            if (reward == null || reward.getItem() == null || reward.getQuantity() <= 0) {
+                continue;
+            }
+            long scaledQty = (long) reward.getQuantity() * successCount;
+            short clampedQty = (short) Math.min(scaledQty, GameConstants.MAX_QUANTITY);
+            addItems.add(new SpecialItemChest(clampedQty, reward.getItem()));
+        }
+        return addItems;
     }
 
     private void handleUseSpecialItem(Session session, SpecialItemChest specialItemChest) {

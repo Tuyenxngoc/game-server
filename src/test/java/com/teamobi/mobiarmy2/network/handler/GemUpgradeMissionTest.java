@@ -37,9 +37,9 @@ class GemUpgradeMissionTest {
     @BeforeEach
     void setUp() {
         originalSpecialItems = new HashMap<>(SpecialItemManager.SPECIAL_ITEMS);
-        originalFabricateItems = new ArrayList<>(FabricateItemManager.FABRICATE_ITEMS);
+        originalFabricateItems = FabricateItemManager.snapshot();
         SpecialItemManager.SPECIAL_ITEMS.clear();
-        FabricateItemManager.FABRICATE_ITEMS.clear();
+        FabricateItemManager.clear();
 
         // Populate all 5 gem families (0..49), levels 1..10 each
         for (byte id = 0; id < 50; id++) {
@@ -70,8 +70,7 @@ class GemUpgradeMissionTest {
     void tearDown() {
         SpecialItemManager.SPECIAL_ITEMS.clear();
         SpecialItemManager.SPECIAL_ITEMS.putAll(originalSpecialItems);
-        FabricateItemManager.FABRICATE_ITEMS.clear();
-        FabricateItemManager.FABRICATE_ITEMS.addAll(originalFabricateItems);
+        FabricateItemManager.restore(originalFabricateItems);
     }
 
     private User newUserWithGem(byte gemId, short quantity) {
