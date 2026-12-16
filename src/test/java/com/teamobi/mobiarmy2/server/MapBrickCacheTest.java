@@ -1,7 +1,9 @@
 package com.teamobi.mobiarmy2.server;
 
+import com.teamobi.mobiarmy2.constant.GameConstants;
 import com.teamobi.mobiarmy2.entity.ArmyMap;
 import com.teamobi.mobiarmy2.fight.MapBrick;
+import com.teamobi.mobiarmy2.util.Utils;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -72,5 +74,60 @@ class MapBrickCacheTest {
         } finally {
             pool.shutdownNow();
         }
+    }
+
+    @Test
+    void preloadBricksSkipsNullShortAndTruncatedMapDataWithoutThrowing() {
+        ArmyMap nullDataMap = new ArmyMap();
+        nullDataMap.setId(TEST_MAP_ID);
+        nullDataMap.setData(null);
+        MapManager.addMap(nullDataMap);
+        assertDoesNotThrow(MapManager::preloadBricks);
+
+        ArmyMap shortMap = new ArmyMap();
+        shortMap.setId(TEST_MAP_ID);
+        shortMap.setData(new byte[]{0, 100, 0, 100});
+        MapManager.addMap(shortMap);
+        assertDoesNotThrow(MapManager::preloadBricks);
+
+        // Claims 5 bricks but only contains 1 full brick record (brickId=1)
+        ArmyMap truncatedMap = new ArmyMap();
+        truncatedMap.setId(TEST_MAP_ID);
+        truncatedMap.setData(new byte[]{0, 100, 0, 100, 5, 1, 0, 0, 0, 0});
+        MapManager.addMap(truncatedMap);
+        MapManager.MAP_BRICKS.remove(1);
+        assertDoesNotThrow(MapManager::preloadBricks);
+        assertTrue(MapManager.MAP_BRICKS.containsKey(1));
+    }
+
+    @Test
+    void preloadBricksHandlesUnsignedBrickCountAbove127() {
+        byte[] desertTempleData = Utils.getFile(GameConstants.MAP_PATH + "/54_DenCoSaMac.map");
+        assertNotNull(desertTempleData, "54_DenCoSaMac.map must exist");
+        int brickCount = desertTempleData[4] & 0xFF;
+        assertTrue(brickCount > 127, "54_DenCoSaMac.map should exercise unsigned brick count (> 127)");
+
+        int lastBrickId = desertTempleData[5 + (brickCount - 1) * 5] & 0xFF;
+        MapManager.MAP_BRICKS.remove(lastBrickId);
+
+        ArmyMap map = new ArmyMap();
+        map.setId(TEST_MAP_ID);
+        map.setData(desertTempleData);
+        MapManager.addMap(map);
+
+        MapManager.preloadBricks();
+
+        assertTrue(MapManager.MAP_BRICKS.containsKey(lastBrickId),
+                "preloadBricks must read brickCount as unsigned byte and load bricks past index 127");
+    }
+
+    @Test
+    void loadMapBrickReturnsNullAndDoesNotCacheMissingBrick() {
+        int missingBrickId = 999_999;
+        MapManager.MAP_BRICKS.remove(missingBrickId);
+
+        assertNull(MapManager.loadMapBrick(missingBrickId));
+        assertFalse(MapManager.MAP_BRICKS.containsKey(missingBrickId),
+                "Failed brick loads must not be cached so a later call can retry");
     }
 }

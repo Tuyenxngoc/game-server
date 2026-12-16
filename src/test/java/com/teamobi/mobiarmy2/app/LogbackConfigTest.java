@@ -8,6 +8,7 @@ import ch.qos.logback.classic.joran.JoranConfigurator;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.Appender;
 import ch.qos.logback.core.joran.spi.JoranException;
+import ch.qos.logback.core.rolling.RollingFileAppender;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -61,9 +62,12 @@ class LogbackConfigTest {
                 Appender<ILoggingEvent> appender = root.getAppender(name);
                 AsyncAppender async = assertInstanceOf(AsyncAppender.class, appender, name + " must be async");
                 assertTrue(async.isNeverBlock(), name + " must drop events instead of blocking the caller");
+                assertEquals(8192, async.getQueueSize(), name + " queueSize must match production config");
             }
             assertNull(root.getAppender("STDOUT"), "Console must not be attached synchronously to root");
             assertNull(root.getAppender("FILE"), "File must not be attached synchronously to root");
+            assertInstanceOf(RollingFileAppender.class, root.getAppender("ERROR_FILE"),
+                    "ERROR_FILE must remain synchronous so crash errors are flushed immediately");
         } finally {
             context.stop();
         }

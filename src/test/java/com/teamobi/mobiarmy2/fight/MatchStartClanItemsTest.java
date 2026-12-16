@@ -14,8 +14,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Field;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ScheduledExecutorService;
 
@@ -95,6 +97,82 @@ class MatchStartClanItemsTest {
         Player player = fm.getPlayers()[0];
         assertNotNull(player);
         assertTrue(player.getClanItems()[5], "Player must receive clan items from the snapshot");
+    }
+
+    @Test
+    void nonOwnerStartGameDoesNotQueryClanService() throws Exception {
+        Room room = new Room((byte) 0, (byte) 0, 100, 100, (byte) 30, (byte) 39,
+                null, false, (byte) 1, (byte) 8, (byte) 8, (byte) 0);
+        FightWait fw = room.getFightWaits()[0];
+        User owner = createUser(1, CLAN_ID);
+        User guest = createUser(2, (short) 9);
+        fw.addUser(owner);
+        fw.addUser(guest);
+
+        fw.startGame(guest.getUserId());
+
+        assertTrue(clanService.requestedClanIds.isEmpty(),
+                "Non-owner START_ARMY calls must be rejected before querying clan items from DB");
+
+        fw.leaveTeam(guest.getUserId());
+        fw.leaveTeam(owner.getUserId());
+    }
+
+    @Test
+    void startGameLoadsEachDistinctMemberClanOnce() throws Exception {
+        Room room = new Room((byte) 0, (byte) 0, 100, 100, (byte) 30, (byte) 39,
+                null, false, (byte) 1, (byte) 8, (byte) 8, (byte) 0);
+        FightWait fw = room.getFightWaits()[0];
+        User owner = createUser(1, CLAN_ID);
+        User otherClanMember = createUser(2, (short) 9);
+        User duplicateClanMember = createUser(3, (short) 9);
+        fw.addUser(owner);
+        fw.addUser(otherClanMember);
+        fw.addUser(duplicateClanMember);
+
+        fw.startGame(owner.getUserId());
+
+        assertEquals(2, clanService.requestedClanIds.size(), "Each distinct clan must be loaded once");
+        assertEquals(Set.of(CLAN_ID, (short) 9), Set.copyOf(clanService.requestedClanIds));
+
+        fw.leaveTeam(duplicateClanMember.getUserId());
+        fw.leaveTeam(otherClanMember.getUserId());
+        fw.leaveTeam(owner.getUserId());
+    }
+
+    @Test
+    void fightStartHandlesMissingClanInSnapshotWithoutQueryingDb() throws Exception {
+        FightManager fm = new FightManager(null, clanService, noopSender);
+        User[] users = new User[8];
+        users[0] = createUser(1, CLAN_ID);
+        MatchStartSnapshot snapshot = new MatchStartSnapshot(1L, (byte) 0, TEST_MAP_ID, 0, (byte) 1, false,
+                users, new byte[8][8], Map.of());
+
+        fm.startGame(snapshot);
+        flushLoop(fm);
+
+        assertTrue(clanService.requestedClanIds.isEmpty(), "Missing clan in snapshot must not trigger DB lookup on fight loop");
+        Player player = fm.getPlayers()[0];
+        assertNotNull(player);
+        assertFalse(player.getClanItems()[5], "Player whose clan is missing from snapshot must default to no clan items");
+    }
+
+    @Test
+    void matchStartSnapshotDefensivelyCopiesClanItemsMap() {
+        MatchStartSnapshot nullMapSnapshot = new MatchStartSnapshot(1L, (byte) 0, TEST_MAP_ID, 0, (byte) 1, false,
+                new User[8], new byte[8][8], null);
+        assertTrue(nullMapSnapshot.clanItemsByClanId().isEmpty());
+
+        Map<Short, boolean[]> mutable = new HashMap<>();
+        mutable.put(CLAN_ID, new boolean[16]);
+        MatchStartSnapshot snapshot = new MatchStartSnapshot(1L, (byte) 0, TEST_MAP_ID, 0, (byte) 1, false,
+                new User[8], new byte[8][8], mutable);
+        mutable.put((short) 99, new boolean[16]);
+
+        assertFalse(snapshot.clanItemsByClanId().containsKey((short) 99),
+                "Mutating caller map must not affect MatchStartSnapshot");
+        assertThrows(UnsupportedOperationException.class,
+                () -> snapshot.clanItemsByClanId().put((short) 100, new boolean[16]));
     }
 
     private static ArmyMap createMapWithEightSpawnPoints() {

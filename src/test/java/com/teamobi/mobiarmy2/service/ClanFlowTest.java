@@ -25,6 +25,12 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -268,6 +274,101 @@ class ClanFlowTest {
     }
 
     @Test
+    void failedFlushIsolatesPerClanAndMergesConcurrentXpOnRetry() {
+        StubClanDAO dao = new StubClanDAO();
+        StubHikariManager txManager = new StubHikariManager();
+        ClanService service = new ClanService(dao, txManager, null);
+
+        service.addXp((short) 1, 7, 100);
+        service.addXp((short) 2, 9, 50);
+
+        // Fail clan 1's transaction while adding concurrent XP to clan 1; clan 2 must still commit
+        dao.failClanId = 1;
+        dao.onFailedClanAttempt = () -> service.addXp((short) 1, 7, 40);
+
+        assertEquals(1, service.flushPendingXp(), "Only the healthy clan should be counted as flushed");
+        assertEquals(Map.of(9, 50), dao.memberXpWrites, "Clan 2 must succeed independently of clan 1 failure");
+
+        // Next flush retries clan 1 with both rolled-back (100) and concurrent (40) XP combined
+        dao.failClanId = 0;
+        assertEquals(1, service.flushPendingXp());
+        assertEquals(Map.of(7, 140, 9, 50), dao.memberXpWrites,
+                "Rolled-back XP must merge with XP added during the failed flush");
+    }
+
+    @Test
+    void userAutoSaveSwallowsClanFlushExceptionAndHandlesNullClanService() {
+        ClanService failingClanService = new ClanService(null, null, null) {
+            @Override
+            public int flushPendingXp() {
+                throw new RuntimeException("Simulated DB outage");
+            }
+        };
+        UserAutoSaveService withFailingClan = new UserAutoSaveService(List::of, null, failingClanService);
+        UserAutoSaveService withNullClan = new UserAutoSaveService(List::of, null, null);
+        try {
+            assertDoesNotThrow(withFailingClan::runAutoSaveCycle,
+                    "Exceptions during clan XP flush must be caught so ScheduledExecutorService keeps running");
+            assertDoesNotThrow(withNullClan::flushPendingClanXp);
+        } finally {
+            withFailingClan.shutdown();
+            withNullClan.shutdown();
+        }
+    }
+
+    @Test
+    void concurrentAddXpAndFlushPreservesExactTotal() throws Exception {
+        StubClanDAO dao = new StubClanDAO();
+        ClanService service = new ClanService(dao, new StubHikariManager(), null);
+
+        int writerThreads = 4;
+        int addsPerThread = 500;
+        int xpPerAdd = 3;
+        CountDownLatch start = new CountDownLatch(1);
+        AtomicBoolean doneWriting = new AtomicBoolean(false);
+        ExecutorService pool = Executors.newFixedThreadPool(writerThreads + 1);
+        try {
+            List<Future<?>> writers = new ArrayList<>();
+            for (int t = 0; t < writerThreads; t++) {
+                final int userId = 10 + t;
+                writers.add(pool.submit(() -> {
+                    start.await();
+                    for (int i = 0; i < addsPerThread; i++) {
+                        service.addXp((short) 1, userId, xpPerAdd);
+                    }
+                    return null;
+                }));
+            }
+            Future<?> flusher = pool.submit(() -> {
+                start.await();
+                while (!doneWriting.get()) {
+                    service.flushPendingXp();
+                }
+                return null;
+            });
+
+            start.countDown();
+            for (Future<?> writer : writers) {
+                writer.get(10, TimeUnit.SECONDS);
+            }
+            doneWriting.set(true);
+            flusher.get(10, TimeUnit.SECONDS);
+
+            // Final drain after all writers finished
+            service.flushPendingXp();
+
+            int expectedPerUser = addsPerThread * xpPerAdd;
+            for (int t = 0; t < writerThreads; t++) {
+                assertEquals(expectedPerUser, dao.memberXpWrites.get(10 + t),
+                        "No XP may be lost or double-counted under concurrent addXp + flushPendingXp");
+            }
+            assertEquals(writerThreads * expectedPerUser, dao.xp);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
     void xpMultipliersStackUpToX12AcrossClanItemsAndPersonalCard() {
         UserXpManager.LEVEL_XP_REQUIRED_LIST.clear();
         UserXpManager.LEVEL_XP_REQUIRED_LIST.add(new LevelXpRequired((short) 1, 0));
@@ -389,13 +490,23 @@ class ClanFlowTest {
         List<String> purchaseLogs = new ArrayList<>();
         Map<Integer, Integer> memberXpWrites = new HashMap<>();
         Runnable beforeMemberXpWrite;
+        short failClanId = 0;
+        Runnable onFailedClanAttempt;
 
         StubClanDAO() {
             super(null);
         }
 
         @Override
-        public void addMemberXp(Connection connection, short clanId, int userId, int xpGain) {
+        public synchronized void addMemberXp(Connection connection, short clanId, int userId, int xpGain) throws SQLException {
+            if (failClanId != 0 && failClanId == clanId) {
+                Runnable hook = onFailedClanAttempt;
+                onFailedClanAttempt = null;
+                if (hook != null) {
+                    hook.run();
+                }
+                throw new SQLException("Simulated rollback for clan " + clanId);
+            }
             Runnable hook = beforeMemberXpWrite;
             beforeMemberXpWrite = null;
             if (hook != null) {

@@ -85,7 +85,7 @@ public class FightWaitMessageHandler extends BaseMessageHandler {
             return;
         }
         String password = ms.reader().readUTF().trim();
-        if (password.isEmpty() || password.length() > 10 || !Utils.isAlphanumeric(password)) {
+        if (password.isEmpty() || password.length() > 10 || Utils.isAlphanumeric(password)) {
             return;
         }
         fightWait.setPassRoom(password, us(session).getUserId());
@@ -121,7 +121,7 @@ public class FightWaitMessageHandler extends BaseMessageHandler {
             return;
         }
         String name = ms.reader().readUTF().trim();
-        if (name.isEmpty() || name.length() > 20 || !Utils.isAlphanumeric(name)) {
+        if (name.isEmpty() || name.length() > 20 || Utils.isAlphanumeric(name)) {
             return;
         }
         fightWait.setRoomName(us(session).getUserId(), name);

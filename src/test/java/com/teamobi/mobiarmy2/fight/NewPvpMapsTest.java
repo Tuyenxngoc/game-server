@@ -15,8 +15,11 @@ import com.teamobi.mobiarmy2.service.GameDataService;
 import com.teamobi.mobiarmy2.util.Utils;
 import org.junit.jupiter.api.Test;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
 import java.io.DataInputStream;
 import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -27,7 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class NewPvpMapsTest {
 
     @Test
-    void mattroiPvpMapsAndAllBricksAndIconsLoadCleanly() {
+    void mattroiPvpMapsAndAllBricksAndIconsLoadCleanly() throws IOException {
         String[][] maps = {
                 {"51", "Trung thu", "51_TrungThu.map"},
                 {"52", "Đêm trăng", "52_DemTrang.map"},
@@ -45,6 +48,10 @@ class NewPvpMapsTest {
 
             File iconFile = new File(GameConstants.MAP_LOGO_PATH + "/" + fileName + ".png");
             assertTrue(iconFile.exists(), "Missing map thumbnail icon: " + iconFile.getPath());
+            BufferedImage iconImage = ImageIO.read(iconFile);
+            assertNotNull(iconImage, "Map thumbnail icon is not a readable image: " + iconFile.getPath());
+            assertTrue(iconImage.getWidth() > 0 && iconImage.getHeight() > 0,
+                    "Map thumbnail icon must have positive dimensions: " + iconFile.getPath());
 
             ArmyMap map = new ArmyMap();
             map.setId(mapId);
@@ -61,6 +68,9 @@ class NewPvpMapsTest {
             if (!"54_DenCoSaMac.map".equals(fileName)) {
                 assertTrue(fm.getMapTiles().size() <= 127,
                         "Map " + fileName + " has " + fm.getMapTiles().size() + " tiles (> 127 overflows signed byte on client)");
+            } else {
+                assertTrue(fm.getMapTiles().size() <= 255,
+                        "Map " + fileName + " has " + fm.getMapTiles().size() + " tiles (> 255 overflows unsigned byte on server)");
             }
             for (MapTile tile : fm.getMapTiles()) {
                 assertNotNull(tile.getImage(), "Missing brick image for brickId=" + tile.getBrickId() + " in " + fileName);
