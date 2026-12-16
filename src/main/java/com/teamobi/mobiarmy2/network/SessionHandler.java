@@ -120,7 +120,7 @@ public class SessionHandler extends SimpleChannelInboundHandler<Message> {
             }, loginTimeoutSeconds, TimeUnit.SECONDS);
         }
 
-        log.info("New client connected: {}", sessionId);
+        log.debug("New client connected: {}", sessionId);
     }
 
     @Override
@@ -202,7 +202,7 @@ public class SessionHandler extends SimpleChannelInboundHandler<Message> {
         if (evt instanceof IdleStateEvent idleEvent) {
             if (idleEvent.state() == IdleState.READER_IDLE) {
                 long sessionId = session != null ? session.getSessionId() : -1;
-                log.info("Session {} timed out due to inactivity", sessionId);
+                log.debug("Session {} timed out due to inactivity", sessionId);
                 ctx.close();
             }
         } else {
@@ -213,8 +213,28 @@ public class SessionHandler extends SimpleChannelInboundHandler<Message> {
     @Override
     public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) {
         long sessionId = session != null ? session.getSessionId() : -1;
-        log.error("Session {} error: {}", sessionId, cause.getMessage());
+        if (isExpectedDisconnect(cause)) {
+            log.debug("Session {} disconnected abruptly: {}", sessionId, cause.getMessage());
+        } else {
+            log.error("Session {} error: {}", sessionId, cause.getMessage(), cause);
+        }
         ctx.close();
+    }
+
+    static boolean isExpectedDisconnect(Throwable cause) {
+        if (!(cause instanceof IOException)) {
+            return false;
+        }
+        String msg = cause.getMessage();
+        if (msg == null) {
+            return false;
+        }
+        String lower = msg.toLowerCase();
+        return lower.contains("connection reset")
+                || lower.contains("broken pipe")
+                || lower.contains("forcibly closed")
+                || lower.contains("connection was aborted")
+                || lower.contains("connection aborted");
     }
 
     @Override
@@ -223,7 +243,7 @@ public class SessionHandler extends SimpleChannelInboundHandler<Message> {
         if (session == null) {
             return;
         }
-        log.info("Client {} disconnected", session.getSessionId());
+        log.debug("Client {} disconnected", session.getSessionId());
 
         session.cleanup();
         if (serverManager != null) {

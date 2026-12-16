@@ -209,7 +209,7 @@ public class FightManager implements IFightManager {
             short teamPointsBlue = (short) (totalTeamPointsBlue / 200);
             short teamPointsRed = (short) (totalTeamPointsRed / 200);
 
-            log.info("Team points - Blue: {}, Red: {}", teamPointsBlue, teamPointsRed);
+            log.debug("Team points - Blue: {}, Red: {}", teamPointsBlue, teamPointsRed);
 
             // Tải dữ liệu bản đồ
             fightMapManager.loadMapId(snapshot.mapId());
@@ -257,7 +257,7 @@ public class FightManager implements IFightManager {
                 }
 
                 players[i] = new Player(this, user, i, isTeamBlue, x, y, items, abilities, clanItems);
-                log.info("Player [{}]: Hp={}/{}, DamePt={}, Def={}, Luck={}", user.getUsername(), players[i].getHp(),
+                log.debug("Player [{}]: Hp={}/{}, DamePt={}, Def={}, Luck={}", user.getUsername(), players[i].getHp(),
                         players[i].getMaxHp(), players[i].getDamagePercent(), players[i].getDefense(),
                         players[i].getLuck());
             }
@@ -564,14 +564,14 @@ public class FightManager implements IFightManager {
                 p.setInactiveTurns((byte) 0);
             } else if (!turnSkipped && !p.isDead()) {
                 p.setInactiveTurns((byte) (p.getInactiveTurns() + 1));
-                log.info("Player {} inactive for {} turns", p.getIndex(), p.getInactiveTurns());
+                log.debug("Player {} inactive for {} turns", p.getIndex(), p.getInactiveTurns());
                 if (p.getInactiveTurns() >= MAX_INACTIVE_TURNS) {
                     if (isOneVsOnePvp() && !p.isActedInMatch()) {
-                        log.info("1v1 PvP draw: player {} was AFK from match start for {} turns",
+                        log.debug("1v1 PvP draw: player {} was AFK from match start for {} turns",
                                 p.getIndex(), p.getInactiveTurns());
                         initialAfkDraw = true;
                     } else {
-                        log.info("Player {} died due to inactivity", p.getIndex());
+                        log.debug("Player {} died due to inactivity", p.getIndex());
                         p.die();
                     }
                 }
@@ -1487,7 +1487,7 @@ public class FightManager implements IFightManager {
     }
 
     private void advanceTurn() {
-        log.info("Turn {} complete. Processing next turn...", turnCount);
+        log.debug("Turn {} complete. Processing next turn...", turnCount);
 
         // Mọi đường kết thúc lượt đều qua đây: hủy hẹn giờ cũ để không chuyển lượt hai lần
         turnTimer.cancel();
@@ -1698,7 +1698,7 @@ public class FightManager implements IFightManager {
                     players,
                     getMatchMapId(),
                     turnCount);
-            log.info("Exported map state successfully.");
+            log.debug("Exported map state successfully.");
         } catch (Exception e) {
             log.error("Failed to export map", e);
         }

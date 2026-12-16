@@ -117,7 +117,7 @@ public class AuthMessageHandler extends BaseMessageHandler {
             if (success) {
                 // Lưu thời gian đăng xuất gần nhất
                 loginRateLimiterService.saveLogoutTime(user.getUsername());
-                log.info("User data saved successfully on logout for user: {}", user.getUserId());
+                log.debug("User data saved successfully on logout for user: {}", user.getUserId());
             } else {
                 log.error("Failed to save user data on logout for user: {}", user.getUserId());
             }
