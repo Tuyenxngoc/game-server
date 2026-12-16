@@ -157,7 +157,12 @@ public class ServerManager {
         // 5. Dừng shared FightLoopExecutor sau khi mọi session đã rời phòng
         FightLoopExecutor.shutdown();
 
-        // 6. Đợi Netty EventLoopGroups tắt hẳn
+        // 6. Ghi nốt XP clan còn trong buffer. Phải sau bước 5: trận kết thúc trong lúc logout vẫn còn cộng XP vào buffer.
+        if (userAutoSaveService != null) {
+            userAutoSaveService.flushPendingClanXp();
+        }
+
+        // 7. Đợi Netty EventLoopGroups tắt hẳn
         if (bossGroup != null) {
             bossGroup.shutdownGracefully().syncUninterruptibly();
         }
@@ -165,7 +170,7 @@ public class ServerManager {
             workerGroup.shutdownGracefully().syncUninterruptibly();
         }
 
-        // 7. Đóng DB pool sau khi mọi session và fight loop đã kết thúc
+        // 8. Đóng DB pool sau khi mọi session và fight loop đã kết thúc
         if (hikariCPManager != null) {
             hikariCPManager.closeDataSource();
         }

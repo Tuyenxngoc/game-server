@@ -75,7 +75,8 @@ public class BeanRegistry {
                 context.getBean(HikariCPManager.class)));
         context.registerBean(UserAutoSaveService.class, new UserAutoSaveService(
                 context.getBean(ServerManager.class),
-                context.getBean(UserPersistenceService.class)));
+                context.getBean(UserPersistenceService.class),
+                context.getBean(ClanService.class)));
         context.getBean(ServerManager.class).setUserAutoSaveService(context.getBean(UserAutoSaveService.class));
         context.registerBean(MessageSender.class, new MessageSender(context.getBean(ServerManager.class)));
         context.registerBean(MaintenanceService.class, new MaintenanceService(

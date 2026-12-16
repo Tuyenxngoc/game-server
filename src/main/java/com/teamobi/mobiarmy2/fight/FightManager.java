@@ -167,8 +167,8 @@ public class FightManager implements IFightManager {
             boolean bossRoom = snapshot.isBossRoom();
             byte numPlayers = snapshot.numPlayers();
 
-            // Cache danh sách item clan theo clanId để tránh query DB lặp lại nhiều lần
-            Map<Short, boolean[]> clanItemsCache = new HashMap<>();
+            // Clan items đã được FightWait nạp từ DB trước khi vào fight-loop (xem MatchStartSnapshot)
+            Map<Short, boolean[]> clanItemsByClanId = snapshot.clanItemsByClanId();
             boolean[] emptyClanItems = new boolean[ClanItemManager.getClanItemArraySize()];
 
             for (byte i = 0; i < MAX_USER_FIGHT; i++) {
@@ -177,9 +177,8 @@ public class FightManager implements IFightManager {
                     continue;
                 }
 
-                // Lấy danh sách items của clan
                 boolean[] clanItems = user.hasClan()
-                        ? clanItemsCache.computeIfAbsent(user.getClanId(), clanService::getClanItems)
+                        ? clanItemsByClanId.getOrDefault(user.getClanId(), emptyClanItems)
                         : emptyClanItems;
 
                 byte teamPointsPercentBonus = 0; // Phần trăm bonus điểm đồng đội từ clan items, nếu có
@@ -241,9 +240,8 @@ public class FightManager implements IFightManager {
                 // Lấy ra chỉ số
                 int[] abilities = user.calculateCharacterAbilities(teamPoints);
 
-                // Lấy danh sách items của clan (từ cache đã tải ở vòng lặp trên)
                 boolean[] clanItems = user.hasClan()
-                        ? clanItemsCache.getOrDefault(user.getClanId(), emptyClanItems)
+                        ? clanItemsByClanId.getOrDefault(user.getClanId(), emptyClanItems)
                         : emptyClanItems;
 
                 // Xóa túi đựng item nếu sử dụng
@@ -2231,10 +2229,12 @@ public class FightManager implements IFightManager {
                         }
                     }
 
-                    // Cộng xp cho clan (cup clan được tính theo tổng cup thành viên)
+                    // Cộng xp cho clan (cup clan được tính theo tổng cup thành viên).
+                    // Chỉ cộng vào buffer trong RAM: fight-loop dùng chung cho nhiều trận nên không được chờ DB,
+                    // XP được ghi xuống DB cùng đợt autosave của user.
                     if (user.hasClan()) {
                         int clanXp = player.getAllXpUp() > 0 ? Math.max(1, player.getAllXpUp() / 10) : 0;
-                        clanService.updateXp(user.getClanId(), user.getUserId(), clanXp);
+                        clanService.addXp(user.getClanId(), user.getUserId(), clanXp);
                     }
                 }
 

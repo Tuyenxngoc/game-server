@@ -221,6 +221,7 @@ public class GameDataService {
 
     public void loadServerData() {
         mapDAO.loadAll();
+        MapManager.preloadBricks();
         characterDAO.loadAll();
         equipmentDAO.loadAll();
         specialItemDAO.loadAll();

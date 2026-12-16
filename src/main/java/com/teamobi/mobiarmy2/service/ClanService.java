@@ -14,7 +14,9 @@ import com.teamobi.mobiarmy2.util.Utils;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
@@ -31,7 +33,11 @@ public class ClanService {
         ERROR
     }
 
+    private record ClanMemberKey(short clanId, int userId) {
+    }
+
     private static final ConcurrentHashMap<Short, ReentrantLock> clanLocks = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<ClanMemberKey, Long> pendingXp = new ConcurrentHashMap<>();
     private final ClanDAO clanDAO;
     private final HikariCPManager hikariCPManager;
     private final UserPersistenceService userPersistenceService;
@@ -46,30 +52,58 @@ public class ClanService {
         return clanLocks.computeIfAbsent(clanId, k -> new ReentrantLock());
     }
 
-    public void updateXp(short clanId, int userId, int xpUp) {
-        if (xpUp == 0) {
+    /**
+     * Queues XP earned by a clan member. Nothing is written to the database until
+     * {@link #flushPendingXp()}, so this method never blocks and is safe to call from the fight loop.
+     * Calls with {@code clanId <= 0} (no clan) or {@code xpGain <= 0} are ignored.
+     */
+    public void addXp(short clanId, int userId, int xpGain) {
+        if (clanId <= 0 || xpGain <= 0) {
             return;
         }
+        pendingXp.merge(new ClanMemberKey(clanId, userId), (long) xpGain, Long::sum);
+    }
 
-        ReentrantLock lock = getClanLock(clanId);
-        lock.lock();
-        try {
-            int currentXp = clanDAO.getXp(clanId);
-            long newXp = (long) currentXp + xpUp;
-            if (newXp > GameConstants.MAX_XP) {
-                newXp = GameConstants.MAX_XP;
-            } else if (newXp < 0) {
-                newXp = 0;
+    /**
+     * Writes all queued clan XP to the database, one transaction per clan, and recomputes each clan's level.
+     * XP of a clan whose transaction fails stays queued and is retried on the next call.
+     *
+     * @return number of clans written successfully
+     */
+    public int flushPendingXp() {
+        int flushedClans = 0;
+        for (Map.Entry<Short, Map<Integer, Long>> clan : drainPendingXp().entrySet()) {
+            short clanId = clan.getKey();
+            Map<Integer, Long> gainsByUserId = clan.getValue();
+            boolean committed = hikariCPManager.transaction(connection -> {
+                for (Map.Entry<Integer, Long> gain : gainsByUserId.entrySet()) {
+                    int xpGain = (int) Math.min(gain.getValue(), GameConstants.MAX_XP);
+                    clanDAO.addMemberXp(connection, clanId, gain.getKey(), xpGain);
+                }
+                int totalXp = clanDAO.getXp(connection, clanId);
+                clanDAO.updateLevel(connection, clanId, ClanXpManager.getLevelByXP(totalXp));
+            });
+            if (committed) {
+                flushedClans++;
+            } else {
+                gainsByUserId.forEach((userId, xp) ->
+                        pendingXp.merge(new ClanMemberKey(clanId, userId), xp, Long::sum));
             }
-
-            int level = ClanXpManager.getLevelByXP(newXp);
-            clanDAO.updateXp(clanId, userId, (int) newXp, level);
-            if (xpUp > 0) {
-                clanDAO.updateClanMemberPoints(clanId, userId, xpUp);
-            }
-        } finally {
-            lock.unlock();
         }
+        return flushedClans;
+    }
+
+    private Map<Short, Map<Integer, Long>> drainPendingXp() {
+        Map<Short, Map<Integer, Long>> gainsByClan = new HashMap<>();
+        for (ClanMemberKey key : pendingXp.keySet()) {
+            // remove() nguyên tử theo từng key: XP fight-loop cộng thêm sau thời điểm này sẽ tạo entry mới
+            // và được ghi ở lần flush sau, nên không mất cũng không ghi trùng.
+            Long xp = pendingXp.remove(key);
+            if (xp != null) {
+                gainsByClan.computeIfAbsent(key.clanId(), k -> new HashMap<>()).put(key.userId(), xp);
+            }
+        }
+        return gainsByClan;
     }
 
     public boolean[] getClanItems(short clanId) {

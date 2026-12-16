@@ -20,7 +20,10 @@ import java.io.DataOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 @Slf4j
@@ -74,6 +77,7 @@ public class FightWait {
 
     private final GiftBoxService giftBoxService;
     private final MessageSender messageSender;
+    private final ClanService clanService;
 
     public FightWait(Room room, byte id) {
         this.room = room;
@@ -82,7 +86,8 @@ public class FightWait {
         byte maxPlayers = room.getMaxPlayerFight();
 
         this.messageSender = ApplicationContext.getInstance().getBean(MessageSender.class);
-        this.fightManager = new FightManager(this, ApplicationContext.getInstance().getBean(ClanService.class), messageSender);
+        this.clanService = ApplicationContext.getInstance().getBean(ClanService.class);
+        this.fightManager = new FightManager(this, clanService, messageSender);
         this.users = new User[maxPlayers];
         this.items = new byte[maxPlayers][MAX_ITEMS_SLOT];
         this.readies = new boolean[maxPlayers];
@@ -374,6 +379,10 @@ public class FightWait {
     }
 
     public synchronized MatchStartSnapshot createMatchStartSnapshot(long matchId) {
+        return createMatchStartSnapshot(matchId, Map.of());
+    }
+
+    private synchronized MatchStartSnapshot createMatchStartSnapshot(long matchId, Map<Short, boolean[]> clanItemsByClanId) {
         return new MatchStartSnapshot(
                 matchId,
                 room.getType(),
@@ -382,8 +391,27 @@ public class FightWait {
                 numPlayers,
                 isContinuous(),
                 users,
-                items
+                items,
+                clanItemsByClanId
         );
+    }
+
+    private synchronized Set<Short> getMemberClanIds() {
+        Set<Short> clanIds = new HashSet<>();
+        for (User user : users) {
+            if (user != null && user.hasClan()) {
+                clanIds.add(user.getClanId());
+            }
+        }
+        return clanIds;
+    }
+
+    private Map<Short, boolean[]> loadMemberClanItems() {
+        Map<Short, boolean[]> clanItemsByClanId = new HashMap<>();
+        for (short clanId : getMemberClanIds()) {
+            clanItemsByClanId.put(clanId, clanService.getClanItems(clanId));
+        }
+        return clanItemsByClanId;
     }
 
     public boolean isContinuous() {
@@ -455,7 +483,25 @@ public class FightWait {
         readyAllBots();
     }
 
-    public synchronized void startGame(int userId) {
+    /**
+     * Starts a match if {@code userId} is the room owner and every start condition holds.
+     * Clan items of member clans are read from the database here, on the caller's thread and outside
+     * the room lock, so neither the lock nor the shared fight loop ever waits on JDBC.
+     */
+    public void startGame(int userId) {
+        // Lọc sớm để người không phải chủ phòng spam START_ARMY không kéo theo query DB; startGame bên dưới vẫn kiểm tra lại trong lock
+        if (!isStartableBy(userId)) {
+            return;
+        }
+        startGame(userId, loadMemberClanItems());
+    }
+
+    private synchronized boolean isStartableBy(int userId) {
+        User roomOwner = getRoomOwner();
+        return !started && roomOwner != null && roomOwner.getUserId() == userId;
+    }
+
+    private synchronized void startGame(int userId, Map<Short, boolean[]> clanItemsByClanId) {
         if (started) {
             return;
         }
@@ -603,7 +649,9 @@ public class FightWait {
             }
         }
         long matchId = ++currentMatchId;
-        fightManager.startGame(createMatchStartSnapshot(matchId));
+        // Thành viên vào phòng sau lúc nạp clan items sẽ không có trong map và đánh như không có item clan.
+        // Thực tế không xảy ra: người mới vào chưa bấm sẵn sàng nên bước kiểm tra ở trên đã chặn việc bắt đầu.
+        fightManager.startGame(createMatchStartSnapshot(matchId, clanItemsByClanId));
 
         resetReadies();
         countdownTimer.stop();

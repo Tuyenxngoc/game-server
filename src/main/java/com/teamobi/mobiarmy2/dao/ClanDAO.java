@@ -1,6 +1,7 @@
 package com.teamobi.mobiarmy2.dao;
 
 import com.google.gson.Gson;
+import com.teamobi.mobiarmy2.constant.GameConstants;
 import com.teamobi.mobiarmy2.dto.ClanDTO;
 import com.teamobi.mobiarmy2.dto.ClanInfoDTO;
 import com.teamobi.mobiarmy2.dto.ClanItemDTO;
@@ -91,19 +92,13 @@ public class ClanDAO {
         return 0;
     }
 
-    public int getXp(short clanId) {
-        try (Connection connection = hikariCPManager.getConnection();
-             PreparedStatement statement = connection.prepareStatement("SELECT xp FROM clans WHERE clan_id = ?")) {
+    public int getXp(Connection connection, short clanId) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement("SELECT xp FROM clans WHERE clan_id = ?")) {
             statement.setShort(1, clanId);
             try (ResultSet resultSet = statement.executeQuery()) {
-                if (resultSet.next()) {
-                    return resultSet.getInt("xp");
-                }
+                return resultSet.next() ? resultSet.getInt("xp") : 0;
             }
-        } catch (SQLException e) {
-            e.printStackTrace();
         }
-        return 0;
     }
 
     public int getLevel(short clanId) {
@@ -483,18 +478,36 @@ public class ClanDAO {
         return top;
     }
 
-    public void updateXp(short clanId, int userId, int xp, int level) {
+    /**
+     * Adds XP earned by a member to both the clan total and the member's clan points.
+     * Both values are capped at {@link GameConstants#MAX_XP}. No-op if the user is no longer a member.
+     */
+    public void addMemberXp(Connection connection, short clanId, int userId, int xpGain) throws SQLException {
+        // JOIN clan_members để không cộng XP cho clan nếu user đã bị kick (ngoài web)
+        // trong lúc XP còn nằm chờ trong buffer của ClanService.
         // language=SQL
         String sql = "UPDATE clans c " +
                 "JOIN clan_members cm ON c.clan_id = cm.clan_id " +
-                "SET c.xp = ?, c.level = ? " +
+                "SET c.xp = LEAST(c.xp + ?, ?), cm.clan_point = LEAST(cm.clan_point + ?, ?) " +
                 "WHERE c.clan_id = ? AND cm.user_id = ?";
-        hikariCPManager.update(sql, xp, level, clanId, userId);
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setInt(1, xpGain);
+            statement.setInt(2, GameConstants.MAX_XP);
+            statement.setInt(3, xpGain);
+            statement.setInt(4, GameConstants.MAX_XP);
+            statement.setShort(5, clanId);
+            statement.setInt(6, userId);
+            statement.executeUpdate();
+        }
     }
 
-    public void updateClanMemberPoints(short clanId, int userId, int point) {
+    public void updateLevel(Connection connection, short clanId, int level) throws SQLException {
         // language=SQL
-        String sql = "UPDATE clan_members SET clan_point = clan_point + ? WHERE clan_id = ? AND user_id = ?";
-        hikariCPManager.update(sql, point, clanId, userId);
+        String sql = "UPDATE clans SET level = ? WHERE clan_id = ?";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setInt(1, level);
+            statement.setShort(2, clanId);
+            statement.executeUpdate();
+        }
     }
 }

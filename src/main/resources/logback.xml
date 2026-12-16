@@ -18,6 +18,25 @@
         </rollingPolicy>
     </appender>
 
+    <!--
+        Console và file được ghi qua hàng đợi để luồng gọi (fight-loop, Netty, session) không phải chờ I/O.
+        neverBlock=true: hàng đợi đầy thì bỏ bớt log chứ không chặn luồng gọi, tránh cả server đứng
+        khi cửa sổ console Windows bị treo do QuickEdit (click/bôi đen vào cửa sổ chạy run.bat).
+        Khi hàng đợi còn dưới 20% chỗ trống, AsyncAppender tự bỏ log INFO trở xuống, vẫn giữ WARN/ERROR.
+    -->
+    <appender name="ASYNC_STDOUT" class="ch.qos.logback.classic.AsyncAppender">
+        <queueSize>8192</queueSize>
+        <neverBlock>true</neverBlock>
+        <appender-ref ref="STDOUT"/>
+    </appender>
+
+    <appender name="ASYNC_FILE" class="ch.qos.logback.classic.AsyncAppender">
+        <queueSize>8192</queueSize>
+        <neverBlock>true</neverBlock>
+        <appender-ref ref="FILE"/>
+    </appender>
+
+    <!-- Cố ý để ghi đồng bộ: ERROR hiếm nên không ảnh hưởng hiệu năng, và cần chắc chắn đã xuống đĩa nếu server sập ngay sau đó. -->
     <appender name="ERROR_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
         <file>logs/error.log</file>
         <filter class="ch.qos.logback.classic.filter.LevelFilter">
@@ -35,11 +54,15 @@
     </appender>
 
     <root level="INFO">
-        <appender-ref ref="STDOUT"/>
-        <appender-ref ref="FILE"/>
+        <appender-ref ref="ASYNC_STDOUT"/>
+        <appender-ref ref="ASYNC_FILE"/>
         <appender-ref ref="ERROR_FILE"/>
     </root>
 
-    <logger name="com.teamobi.mobiarmy2" level="DEBUG"/>
+    <!--
+        Mặc định INFO: ở mức DEBUG, mỗi gói tin gửi đi ghi một dòng log ngay trên fight-loop.
+        Cần debug thì bật khi chạy: java -DAPP_LOG_LEVEL=DEBUG -jar target/mobi-army2-server.jar
+    -->
+    <logger name="com.teamobi.mobiarmy2" level="${APP_LOG_LEVEL:-INFO}"/>
 
 </configuration>

@@ -21,6 +21,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -180,18 +181,90 @@ class ClanFlowTest {
     }
 
     @Test
-    void updateXpAvoidsOverflowAndNegativePoints() {
+    void addXpOnlyBuffersUntilFlushThenWritesAccumulatedXpPerMember() {
         StubClanDAO dao = new StubClanDAO();
-        dao.xp = GameConstants.MAX_XP - 5;
+        ClanService service = new ClanService(dao, new StubHikariManager(), null);
 
-        ClanService service = new ClanService(dao, null, null);
-        service.updateXp((short) 1, 7, 1000);
-        assertEquals(GameConstants.MAX_XP, dao.xp, "Clan XP must clamp to MAX_XP without 32-bit overflow");
-        assertEquals(1000, dao.memberPointsAdded);
+        service.addXp((short) 1, 7, 100);
+        service.addXp((short) 1, 7, 150);
+        service.addXp((short) 1, 8, 50);
+        assertTrue(dao.memberXpWrites.isEmpty(), "addXp must not touch the database");
 
-        // Negative XP does NOT deduct member clan_point
-        service.updateXp((short) 1, 7, -20);
-        assertEquals(1000, dao.memberPointsAdded, "Negative XP must not deduct clan_point");
+        assertEquals(1, service.flushPendingXp());
+        assertEquals(Map.of(7, 250, 8, 50), dao.memberXpWrites);
+        assertEquals(300, dao.xp);
+        assertEquals(3, dao.level, "Level must be recomputed from total clan XP (300 = level 3 in setUp table)");
+
+        assertEquals(0, service.flushPendingXp(), "Flushed XP must not be written twice");
+        assertEquals(Map.of(7, 250, 8, 50), dao.memberXpWrites);
+    }
+
+    @Test
+    void failedFlushKeepsPendingXpForNextCycle() {
+        StubClanDAO dao = new StubClanDAO();
+        StubHikariManager txManager = new StubHikariManager();
+        ClanService service = new ClanService(dao, txManager, null);
+        service.addXp((short) 1, 7, 100);
+
+        txManager.failNext = true;
+        assertEquals(0, service.flushPendingXp());
+        assertTrue(dao.memberXpWrites.isEmpty());
+
+        assertEquals(1, service.flushPendingXp());
+        assertEquals(Map.of(7, 100), dao.memberXpWrites, "XP from a failed flush must be retried exactly once");
+    }
+
+    @Test
+    void xpAddedWhileFlushingIsKeptForNextCycle() {
+        StubClanDAO dao = new StubClanDAO();
+        ClanService service = new ClanService(dao, new StubHikariManager(), null);
+        dao.beforeMemberXpWrite = () -> service.addXp((short) 1, 7, 40);
+
+        service.addXp((short) 1, 7, 100);
+        service.flushPendingXp();
+        assertEquals(Map.of(7, 100), dao.memberXpWrites);
+
+        service.flushPendingXp();
+        assertEquals(Map.of(7, 140), dao.memberXpWrites, "XP earned during a flush must not be lost");
+    }
+
+    @Test
+    void addXpIgnoresClanlessUsersAndNonPositiveXp() {
+        StubClanDAO dao = new StubClanDAO();
+        ClanService service = new ClanService(dao, new StubHikariManager(), null);
+
+        service.addXp((short) 0, 7, 100);
+        service.addXp((short) 1, 7, 0);
+        service.addXp((short) 1, 7, -20);
+
+        assertEquals(0, service.flushPendingXp());
+        assertTrue(dao.memberXpWrites.isEmpty());
+    }
+
+    @Test
+    void pendingXpIsClampedToMaxXpWithoutIntOverflow() {
+        StubClanDAO dao = new StubClanDAO();
+        ClanService service = new ClanService(dao, new StubHikariManager(), null);
+
+        service.addXp((short) 1, 7, GameConstants.MAX_XP);
+        service.addXp((short) 1, 7, GameConstants.MAX_XP);
+        service.flushPendingXp();
+
+        assertEquals(GameConstants.MAX_XP, dao.memberXpWrites.get(7));
+    }
+
+    @Test
+    void autoSaveCycleAlsoFlushesPendingClanXp() {
+        StubClanDAO dao = new StubClanDAO();
+        ClanService service = new ClanService(dao, new StubHikariManager(), null);
+        UserAutoSaveService autoSaveService = new UserAutoSaveService(List::of, null, service);
+        try {
+            service.addXp((short) 1, 7, 100);
+            autoSaveService.runAutoSaveCycle();
+            assertEquals(Map.of(7, 100), dao.memberXpWrites);
+        } finally {
+            autoSaveService.shutdown();
+        }
     }
 
     @Test
@@ -284,12 +357,19 @@ class ClanFlowTest {
     }
 
     private static class StubHikariManager extends HikariCPManager {
+        boolean failNext = false;
+
         StubHikariManager() {
             super();
         }
 
         @Override
         public boolean transaction(TransactionConsumer transactionConsumer) {
+            // Giả lập transaction lỗi đã rollback: không chạy consumer nên DAO không bị ghi gì
+            if (failNext) {
+                failNext = false;
+                return false;
+            }
             try {
                 transactionConsumer.accept(null);
                 return true;
@@ -304,18 +384,35 @@ class ClanFlowTest {
         int xu = 0;
         int luong = 0;
         int xp = 0;
-        int memberPointsAdded = 0;
         int gopContributeCalls = 0;
         ClanItemJson[] items = new ClanItemJson[0];
         List<String> purchaseLogs = new ArrayList<>();
+        Map<Integer, Integer> memberXpWrites = new HashMap<>();
+        Runnable beforeMemberXpWrite;
 
         StubClanDAO() {
             super(null);
         }
 
         @Override
-        public int getXp(short clanId) {
+        public void addMemberXp(Connection connection, short clanId, int userId, int xpGain) {
+            Runnable hook = beforeMemberXpWrite;
+            beforeMemberXpWrite = null;
+            if (hook != null) {
+                hook.run();
+            }
+            memberXpWrites.merge(userId, xpGain, Integer::sum);
+            xp = (int) Math.min((long) xp + xpGain, GameConstants.MAX_XP);
+        }
+
+        @Override
+        public int getXp(Connection connection, short clanId) {
             return xp;
+        }
+
+        @Override
+        public void updateLevel(Connection connection, short clanId, int newLevel) {
+            this.level = newLevel;
         }
 
         @Override
@@ -353,15 +450,5 @@ class ClanFlowTest {
             this.items = updatedItems;
         }
 
-        @Override
-        public void updateXp(short clanId, int userId, int newXp, int newLevel) {
-            this.xp = newXp;
-            this.level = newLevel;
-        }
-
-        @Override
-        public void updateClanMemberPoints(short clanId, int userId, int point) {
-            this.memberPointsAdded += point;
-        }
     }
 }
