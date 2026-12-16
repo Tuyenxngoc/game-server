@@ -144,7 +144,7 @@ public class Player {
         this.items = items;
         this.clanItems = clanItems;
         this.usedItemId = -1;
-        this.xpExist = user.getCurrentLevel() / 2 + 2;
+        this.xpExist = user.getCurrentLevel() * 2;
 
         this.maxHp = abilities[0];
         this.damagePercent = abilities[1];
