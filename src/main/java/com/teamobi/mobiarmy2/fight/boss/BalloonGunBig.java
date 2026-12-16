@@ -5,7 +5,7 @@ import com.teamobi.mobiarmy2.fight.IFightManager;
 
 public class BalloonGunBig extends Boss {
     public BalloonGunBig(IFightManager fightManager, short x, short y, int maxHp) {
-        super(fightManager, (byte) 19, "Balloon Gun Big", x, y, (short) 35, (short) 39, maxHp, 20);
+        super(fightManager, (byte) 19, "Balloon Gun Big", x, y, (short) 35, (short) 39, maxHp, 80);
         super.isFlying = true;
     }
 

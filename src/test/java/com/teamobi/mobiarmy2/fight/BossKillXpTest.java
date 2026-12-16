@@ -17,20 +17,20 @@ class BossKillXpTest {
 
     @Test
     void killXpFollowsBossDifficulty() {
-        assertEquals(10, new SmallBoom(fm, x, y, 1000).getXpExist());
-        assertEquals(15, new BigBoom(fm, x, y, 1500).getXpExist());
-        assertEquals(20, new RobotSpider(fm, x, y, 1500).getXpExist());
-        assertEquals(20, new Balloon(fm, x, y).getXpExist());
-        assertEquals(20, new BalloonGun(fm, x, y, 2000).getXpExist());
-        assertEquals(20, new BalloonGunBig(fm, x, y, 2500).getXpExist());
-        assertEquals(20, new BalloonFanBack(fm, x, y, 1000).getXpExist());
-        assertEquals(20, new BalloonEye(fm, x, y, 1000).getXpExist());
-        assertEquals(25, new Ghost(fm, x, y, 1800).getXpExist());
-        assertEquals(25, new Ghost2(fm, x, y, 1800).getXpExist());
-        assertEquals(30, new Robot(fm, x, y, 3700).getXpExist());
-        assertEquals(30, new VenomousSpider(fm, x, y, 3800).getXpExist());
-        assertEquals(35, new UFO(fm, x, y, 4500).getXpExist());
-        assertEquals(75, new TRex(fm, x, y, 15000).getXpExist());
+        assertEquals(40, new SmallBoom(fm, x, y, 1000).getXpExist());
+        assertEquals(60, new BigBoom(fm, x, y, 1500).getXpExist());
+        assertEquals(80, new RobotSpider(fm, x, y, 1500).getXpExist());
+        assertEquals(80, new Balloon(fm, x, y).getXpExist());
+        assertEquals(80, new BalloonGun(fm, x, y, 2000).getXpExist());
+        assertEquals(80, new BalloonGunBig(fm, x, y, 2500).getXpExist());
+        assertEquals(80, new BalloonFanBack(fm, x, y, 1000).getXpExist());
+        assertEquals(80, new BalloonEye(fm, x, y, 1000).getXpExist());
+        assertEquals(100, new Ghost(fm, x, y, 1800).getXpExist());
+        assertEquals(100, new Ghost2(fm, x, y, 1800).getXpExist());
+        assertEquals(120, new Robot(fm, x, y, 3700).getXpExist());
+        assertEquals(120, new VenomousSpider(fm, x, y, 3800).getXpExist());
+        assertEquals(140, new UFO(fm, x, y, 4500).getXpExist());
+        assertEquals(300, new TRex(fm, x, y, 15000).getXpExist());
     }
 
     @Test
@@ -52,6 +52,6 @@ class BossKillXpTest {
         tRex.setDead(true);
         tRex.onKilledBy(killer);
 
-        assertEquals(75, killer.getXpUp());
+        assertEquals(300, killer.getXpUp());
     }
 }

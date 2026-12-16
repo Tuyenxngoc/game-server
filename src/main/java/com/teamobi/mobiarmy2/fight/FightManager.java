@@ -2195,9 +2195,10 @@ public class FightManager implements IFightManager {
                         updateWinMissions(player, matchPlayerCount);
                     }
 
-                    // Nếu chiến thắng trong đấu boss thì cộng thêm 10xp (áp dụng đủ x2/x3 clan + x2 cá nhân)
+                    // Nếu chiến thắng trong đấu boss thì cộng thêm (20 + level * 2) xp (áp dụng đủ x2/x3 clan + x2 cá nhân)
                     if (winStatus == 1 && isBossRoom()) {
-                        int bossBonusXp = player.applyClanXpMultiplier(10);
+                        int baseBossBonusXp = 20 + user.getCurrentLevel() * 2;
+                        int bossBonusXp = player.applyClanXpMultiplier(baseBossBonusXp);
                         int appliedBossXp = user.applyPersonalXpMultiplier(bossBonusXp);
                         user.updateXp(bossBonusXp, true);
                         player.addBonusAllXpUp(appliedBossXp);

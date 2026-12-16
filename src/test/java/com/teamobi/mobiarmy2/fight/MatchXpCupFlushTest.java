@@ -170,16 +170,17 @@ class MatchXpCupFlushTest {
         assertEquals(1, redCupPackets.size(), "Loser must receive Cmd.CUP exactly once");
         assertEquals(-30, readerOf(redCupPackets.get(0)).readByte());
 
-        // Boss win: thưởng 10 XP chỉ gửi đúng 1 gói UPDATE_EXP, không gửi gói CUP +0
+        // Boss win: thưởng (20 + level * 2) XP chỉ gửi đúng 1 gói UPDATE_EXP, không gửi gói CUP +0
         sender.clear();
         FightManager bossFm = createFight(true, 1, 10_000L, sender);
         Player bossWinner = addPlayer(bossFm, 0, true, 100, 200, 10, sender);
+        int expectedBossBonus = 20 + bossWinner.getUser().getCurrentLevel() * 2;
         invokeFightComplete(bossFm, MatchResult.BLUE_WIN);
 
         List<Message> bossXpPackets = sender.messagesFor(bossWinner.getUser().getUserId(), Cmd.UPDATE_EXP);
         List<Message> bossCupPackets = sender.messagesFor(bossWinner.getUser().getUserId(), Cmd.CUP);
         assertEquals(1, bossXpPackets.size(), "Boss win bonus must send Cmd.UPDATE_EXP exactly once");
-        assertEquals(10, readerOf(bossXpPackets.get(0)).readInt());
+        assertEquals(expectedBossBonus, readerOf(bossXpPackets.get(0)).readInt());
         assertTrue(bossCupPackets.isEmpty(), "Boss win with 0 Cup must NOT send bogus +0 Cmd.CUP");
     }
 

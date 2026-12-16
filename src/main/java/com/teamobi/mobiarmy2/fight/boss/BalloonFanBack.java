@@ -5,7 +5,7 @@ import com.teamobi.mobiarmy2.fight.IFightManager;
 
 public class BalloonFanBack extends Boss {
     public BalloonFanBack(IFightManager fightManager, short x, short y, int maxHp) {
-        super(fightManager, (byte) 20, "Balloon Fan Back", x, y, (short) 10, (short) 19, maxHp, 20);
+        super(fightManager, (byte) 20, "Balloon Fan Back", x, y, (short) 10, (short) 19, maxHp, 80);
         super.isFlying = true;
     }
 

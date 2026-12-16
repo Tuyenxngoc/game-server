@@ -7,7 +7,7 @@ import com.teamobi.mobiarmy2.util.RandomUtil;
 
 public class TRex extends Boss {
     public TRex(IFightManager fightManager, short x, short y, int maxHp) {
-        super(fightManager, (byte) 15, "T. rex", x, y, (short) 45, (short) 50, maxHp, 75);
+        super(fightManager, (byte) 15, "T. rex", x, y, (short) 45, (short) 50, maxHp, 300);
     }
 
     @Override

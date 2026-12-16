@@ -7,7 +7,7 @@ import com.teamobi.mobiarmy2.util.RandomUtil;
 
 public class Robot extends Boss {
     public Robot(IFightManager fightManager, short x, short y, int maxHp) {
-        super(fightManager, (byte) 14, "Robot", x, y, (short) 24, (short) 25, maxHp, 30);
+        super(fightManager, (byte) 14, "Robot", x, y, (short) 24, (short) 25, maxHp, 120);
     }
 
     @Override

@@ -13,7 +13,7 @@ public class VenomousSpider extends Boss {
     private byte actionCountdown;
 
     public VenomousSpider(IFightManager fightManager, short x, short y, int maxHp) {
-        super(fightManager, (byte) 22, "Venomous Spider", x, y, (short) 45, (short) 48, maxHp, 30);
+        super(fightManager, (byte) 22, "Venomous Spider", x, y, (short) 45, (short) 48, maxHp, 120);
         super.isFlying = true;
     }
 

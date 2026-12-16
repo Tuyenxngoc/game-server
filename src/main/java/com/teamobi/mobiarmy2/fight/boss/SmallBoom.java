@@ -6,7 +6,7 @@ import com.teamobi.mobiarmy2.fight.Player;
 
 public class SmallBoom extends Boss {
     public SmallBoom(IFightManager fightManager, short x, short y, int maxHp) {
-        super(fightManager, (byte) 11, "Small Boom", x, y, (short) 18, (short) 18, maxHp, 10);
+        super(fightManager, (byte) 11, "Small Boom", x, y, (short) 18, (short) 18, maxHp, 40);
     }
 
     @Override

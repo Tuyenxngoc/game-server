@@ -8,7 +8,7 @@ import com.teamobi.mobiarmy2.util.Utils;
 
 public class RobotSpider extends Boss {
     public RobotSpider(IFightManager fightManager, short x, short y, int maxHp) {
-        super(fightManager, (byte) 13, "Robot Spider", x, y, (short) 42, (short) 42, maxHp, 20);
+        super(fightManager, (byte) 13, "Robot Spider", x, y, (short) 42, (short) 42, maxHp, 80);
     }
 
     @Override

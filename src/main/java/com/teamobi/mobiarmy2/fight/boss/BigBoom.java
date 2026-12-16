@@ -7,7 +7,7 @@ import com.teamobi.mobiarmy2.util.RandomUtil;
 
 public class BigBoom extends Boss {
     public BigBoom(IFightManager fightManager, short x, short y, int maxHp) {
-        super(fightManager, (byte) 12, "Big boom", x, y, (short) 28, (short) 28, maxHp, 15);
+        super(fightManager, (byte) 12, "Big boom", x, y, (short) 28, (short) 28, maxHp, 60);
     }
 
     @Override

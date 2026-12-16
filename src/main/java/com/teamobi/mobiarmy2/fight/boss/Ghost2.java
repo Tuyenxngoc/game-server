@@ -7,7 +7,7 @@ import com.teamobi.mobiarmy2.util.RandomUtil;
 
 public class Ghost2 extends Boss {
     public Ghost2(IFightManager fightManager, short x, short y, int maxHp) {
-        super(fightManager, (byte) 26, "Ghost II", x, y, (short) 35, (short) 31, maxHp, 25);
+        super(fightManager, (byte) 26, "Ghost II", x, y, (short) 35, (short) 31, maxHp, 100);
         super.isFlying = true;
     }
 
