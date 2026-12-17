@@ -251,6 +251,10 @@ public class InventoryMessageHandler extends BaseMessageHandler {
                     SpecialItemChest specialItemChest = specialItemList.getFirst();
                     if (specialItemChest.getItem().isGem()) {
                         if (specialItemChest.getQuantity() == 5 && ((specialItemChest.getItem().getId() + 1) % 10 != 0)) {
+                            if (!canReceiveUpgradedGem(us(session), specialItemChest)) {
+                                messageSender.sendServerMessage(us(session), GameString.CHEST_NO_SPACE);
+                                return;
+                            }
                             txState.setUserAction(UserAction.UPGRADE_GEM);
                             sendMessageConfirm(session, GameString.createGemFusionRequestMessage((90 - (specialItemChest.getItem().getId() % 10) * 10)));
                         } else {
@@ -302,6 +306,11 @@ public class InventoryMessageHandler extends BaseMessageHandler {
                             return;
                         }
                         SpecialItemChest specialItemChest = specialItemList.getFirst();
+                        //Rương có thể thay đổi giữa bước chọn và bước xác nhận nên phải kiểm tra lại
+                        if (!canReceiveUpgradedGem(user, specialItemChest)) {
+                            messageSender.sendServerMessage(user, GameString.CHEST_NO_SPACE);
+                            return;
+                        }
                         int successRate = (90 - (specialItemChest.getItem().getId() % 10) * 10);
                         int randomNumber = nextGemUpgradeRoll();
                         if (randomNumber < successRate) {
@@ -441,6 +450,26 @@ public class InventoryMessageHandler extends BaseMessageHandler {
             case 8 -> us(session).updateMission(10, quantity); // Tạo ngọc cấp 9
             case 9 -> us(session).updateMission(11, quantity); // Tạo ngọc cấp 10
         }
+    }
+
+    /**
+     * Checks that the chest can hold the upgraded gem if the upgrade succeeds.
+     *
+     * @param user   the upgrading user
+     * @param source the selected source gems (item and quantity to consume)
+     * @return {@code true} if the upgraded gem fits without exceeding slot or stack limits
+     */
+    private boolean canReceiveUpgradedGem(User user, SpecialItemChest source) {
+        SpecialItemChest existingTarget = user.getSpecialItemById((byte) (source.getItem().getId() + 1));
+        if (existingTarget != null) {
+            //increaseQuantity sẽ cắt ở MAX_QUANTITY → người chơi mất 5 viên mà không nhận gì
+            return existingTarget.getQuantity() + 1 <= GameConstants.MAX_QUANTITY;
+        }
+        //Cần ô mới; chỉ được bù nếu ô ngọc nguồn bị dùng hết sau khi trừ
+        SpecialItemChest sourceInChest = user.getSpecialItemById(source.getItem().getId());
+        boolean sourceSlotFreed = sourceInChest != null && sourceInChest.getQuantity() <= source.getQuantity();
+        int slotsAfterUpgrade = user.getSpecialItemChest().size() + 1 - (sourceSlotFreed ? 1 : 0);
+        return slotsAfterUpgrade <= GameConstants.MAX_SPECIAL_ITEM_SLOTS;
     }
 
     private boolean hasValidEquipments(User user, List<EquipmentChest> equipList) {
