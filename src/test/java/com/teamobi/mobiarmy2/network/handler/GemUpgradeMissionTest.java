@@ -224,6 +224,80 @@ class GemUpgradeMissionTest {
         assertEquals(0, user.getMission()[11]);
     }
 
+    private void fillChestToMaxSlots(User user) {
+        byte fillerId = 50;
+        while (user.getSpecialItemChest().size() < com.teamobi.mobiarmy2.constant.GameConstants.MAX_SPECIAL_ITEM_SLOTS) {
+            SpecialItem filler = new SpecialItem();
+            filler.setId(fillerId);
+            filler.setName("Filler_" + fillerId);
+            filler.setDetail("");
+            SpecialItemManager.SPECIAL_ITEMS.put(fillerId, filler);
+            user.getSpecialItemChest().put(fillerId, new SpecialItemChest((short) 1, filler));
+            fillerId++;
+        }
+    }
+
+    @Test
+    void upgradeIsRejectedWhenChestFullAndSourceStackNotConsumed() throws IOException {
+        User user = newUserWithGem((byte) 6, (short) 6); // 6 viên: còn dư 1 sau khi trừ 5 → không giải phóng ô
+        fillChestToMaxSlots(user);
+        Session session = newSessionFor(user);
+        InventoryMessageHandler handler = newHandler(new AtomicInteger(0));
+
+        handler.imbueGem(session, selectGemMessage((byte) 6, 5));
+        assertEquals(GameString.CHEST_NO_SPACE, lastServerMessage());
+        handler.imbueGem(session, confirmMessage());
+
+        assertEquals(6, user.getSpecialItemById((byte) 6).getQuantity(), "No gem must be consumed");
+        assertNull(user.getSpecialItemById((byte) 7));
+        assertTrue(user.getSpecialItemChest().size() <= com.teamobi.mobiarmy2.constant.GameConstants.MAX_SPECIAL_ITEM_SLOTS);
+    }
+
+    @Test
+    void upgradeIsAllowedWhenChestFullButSourceStackFullyConsumed() throws IOException {
+        User user = newUserWithGem((byte) 6, (short) 5); // đúng 5 viên: ô nguồn được giải phóng
+        fillChestToMaxSlots(user);
+        Session session = newSessionFor(user);
+        InventoryMessageHandler handler = newHandler(new AtomicInteger(0));
+
+        handler.imbueGem(session, selectGemMessage((byte) 6, 5));
+        handler.imbueGem(session, confirmMessage());
+
+        assertNull(user.getSpecialItemById((byte) 6));
+        assertEquals(1, user.getSpecialItemById((byte) 7).getQuantity());
+        assertEquals(com.teamobi.mobiarmy2.constant.GameConstants.MAX_SPECIAL_ITEM_SLOTS, user.getSpecialItemChest().size());
+    }
+
+    @Test
+    void upgradeIsRejectedWhenTargetStackAtMaxQuantity() throws IOException {
+        User user = newUserWithGem((byte) 6, (short) 5);
+        user.getSpecialItemChest().put((byte) 7, new SpecialItemChest(
+                com.teamobi.mobiarmy2.constant.GameConstants.MAX_QUANTITY, SpecialItemManager.getSpecialItemById((byte) 7)));
+        Session session = newSessionFor(user);
+        InventoryMessageHandler handler = newHandler(new AtomicInteger(0));
+
+        handler.imbueGem(session, selectGemMessage((byte) 6, 5));
+        assertEquals(GameString.CHEST_NO_SPACE, lastServerMessage());
+        handler.imbueGem(session, confirmMessage());
+
+        assertEquals(5, user.getSpecialItemById((byte) 6).getQuantity(), "No gem must be consumed");
+    }
+
+    @Test
+    void upgradeIsRejectedAtConfirmIfChestFilledAfterSelection() throws IOException {
+        User user = newUserWithGem((byte) 6, (short) 6);
+        Session session = newSessionFor(user);
+        InventoryMessageHandler handler = newHandler(new AtomicInteger(0));
+
+        handler.imbueGem(session, selectGemMessage((byte) 6, 5));
+        fillChestToMaxSlots(user); // rương bị lấp đầy giữa bước chọn và xác nhận
+        handler.imbueGem(session, confirmMessage());
+
+        assertEquals(GameString.CHEST_NO_SPACE, lastServerMessage());
+        assertEquals(6, user.getSpecialItemById((byte) 6).getQuantity());
+        assertNull(user.getSpecialItemById((byte) 7));
+    }
+
     @Test
     void confirmWithoutPendingActionIsSafelyIgnored() throws IOException {
         User user = newUserWithGem((byte) 6, (short) 5);
