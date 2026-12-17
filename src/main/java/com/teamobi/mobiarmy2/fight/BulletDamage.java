@@ -50,20 +50,20 @@ public enum BulletDamage {
     ITEM_TIME_BOMB(57, 600),     // Bom hẹn giờ
 
     // Boss: (bullId, damage cố định)
-    BOSS_SPIDER_SILK(8, 300),          // Nhện độc (22): thả tơ
-    BOSS_BIG_BOOM(31, 1000),           // Big Boom (12)
-    BOSS_SMALL_BOOM(32, 100),          // Small Boom (11)
-    BOSS_SPIDER_SHOT(33, 120),         // Robot Spider (13): đạn nhện
-    BOSS_JUMP(35, 1200),               // T-rex / Robot: nhảy đè
-    BOSS_TREX_ROCKET(37, 570),         // T-rex: tên lửa
-    BOSS_TREX_LASER(40, 220),          // T-rex: laser
-    BOSS_TREX_WHITE(41, 200),          // T-rex: đạn "white"
-    BOSS_UFO_LASER(42, 1000),          // UFO boss: laser
+    BOSS_SPIDER_SILK(8, 400),          // Nhện độc (22): thả tơ
+    BOSS_BIG_BOOM(31, 1400),           // Big Boom (12)
+    BOSS_SMALL_BOOM(32, 220),          // Small Boom (11)
+    BOSS_SPIDER_SHOT(33, 200),         // Robot Spider (13): đạn nhện
+    BOSS_JUMP(35, 1500),               // T-rex / Robot: nhảy đè
+    BOSS_TREX_ROCKET(37, 750),         // T-rex: tên lửa
+    BOSS_TREX_LASER(40, 320),          // T-rex: laser
+    BOSS_TREX_WHITE(41, 300),          // T-rex: đạn "white"
+    BOSS_UFO_LASER(42, 1400),          // UFO boss: laser
     BOSS_UFO_PET_LASER(42, 600),       // UFO pet (gọi ra từ item): laser
-    BOSS_BALLOON_GUN_BIG(43, 300),     // Khinh khí cầu: súng lớn
-    BOSS_BALLOON_GUN(44, 100),         // Khinh khí cầu: súng nhỏ
-    BOSS_BALLOON_LASER(45, 500),       // Khinh khí cầu: laser
-    BOSS_VENOMOUS_SPIDER_SHOT(47, 400); // Nhện độc (22): bắn 5 tia
+    BOSS_BALLOON_GUN_BIG(43, 420),     // Khinh khí cầu: súng lớn
+    BOSS_BALLOON_GUN(44, 150),         // Khinh khí cầu: súng nhỏ
+    BOSS_BALLOON_LASER(45, 700),       // Khinh khí cầu: laser
+    BOSS_VENOMOUS_SPIDER_SHOT(47, 520); // Nhện độc (22): bắn 5 tia
 
     private final int bullId;
     private final int normalDamage;
