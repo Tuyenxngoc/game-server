@@ -30,6 +30,22 @@ public class GiftBoxService {
     private static final int PENDING_CLAIM_TIMEOUT_SECONDS = 5; // Thời gian tối đa chờ client gửi -3 sau MAP_SELECT
     public static final int MAX_DAILY_GIFT_SESSIONS = 10; // Giới hạn số lần mở quà cuối trận mỗi ngày / tài khoản
 
+    // Bảng thưởng mỗi ô quà (trọng số /1000): Xu 25%, XP 15%, Ngọc 15%, Item chiến đấu 25%, Nguyên liệu 18%, Item hiếm 54: 2%.
+    // Đã nâng từ bảng cũ (giá trị kỳ vọng xu + item ~408 xu/ô) lên ~700 xu/ô để hộp thắng trận đáng giá hơn.
+    // Ô thứ 4 trở đi tốn XU_COST_PER_GIFT nên kỳ vọng xu + item vẫn dưới chi phí; ngọc/nguyên liệu mới là phần lãi.
+    static final int[] REWARD_WEIGHTS = {250, 150, 150, 250, 180, 20};
+    static final int XU_MIN = 300;
+    static final int XU_MAX = 3049;
+    static final int XP_MIN = 100;
+    static final int XP_MAX = 1549;
+    static final int GEM_LEVEL_COUNT = 6;
+    static final int GEM_MIN_QUANTITY = 1;
+    static final int GEM_MAX_QUANTITY = 2;
+    static final int FIGHT_ITEM_MIN_QUANTITY = 2;
+    static final int FIGHT_ITEM_MAX_QUANTITY = 6;
+    static final int MATERIAL_MIN_QUANTITY = 2;
+    static final int MATERIAL_MAX_QUANTITY = 6;
+
     private static final Object SCHEDULER_LOCK = new Object();
     private static volatile ScheduledExecutorService sharedScheduler;
 
@@ -157,73 +173,62 @@ public class GiftBoxService {
         }
     }
 
-    private Reward generateAndProcessReward(User user) {
+    /**
+     * Rolls one end-of-match gift and, when {@code user} is non-null, credits it to that user.
+     *
+     * @param user the receiving user, or {@code null} to only roll a preview for an unopened box
+     */
+    Reward generateAndProcessReward(User user) {
         byte id;
         byte type = 2;
         String str;
-        int[] rate = new int[]{140, 200, 150, 300, 200, 10};
-        int randomIndex = RandomUtil.nextInt(rate);
-        switch (randomIndex) {
+        switch (RandomUtil.nextInt(REWARD_WEIGHTS)) {
             case 0 -> {
-                int randomXu = RandomUtil.getNonLinearRandom(50, 1049);
-                int xuUp = (randomXu / 50) * 50;
+                int xuUp = roundDownTo50(RandomUtil.getNonLinearRandom(XU_MIN, XU_MAX));
                 if (user != null) {
                     user.updateXu(xuUp);
-                } else {
-                    xuUp += 100;
                 }
                 id = 55;
                 str = "+" + Utils.getStringNumber(xuUp) + " xu";
             }
             case 1 -> {
-                int randomXp = RandomUtil.getNonLinearRandom(50, 1049);
-                int xpUp = (randomXp / 50) * 50;
+                int xpUp = roundDownTo50(RandomUtil.getNonLinearRandom(XP_MIN, XP_MAX));
                 if (user != null) {
                     user.updateXp(xpUp, false);
-                } else {
-                    xpUp += 100;
                 }
                 id = 56;
                 str = "+" + Utils.getStringNumber(xpUp) + " xp";
             }
             case 2 -> {
-                byte[] nextItem = new byte[]{0, 10, 20, 30, 40};
+                // Id ngọc = cấp (0..5) + offset hệ (0, 10, 20, 30, 40)
+                byte[] gemElementOffsets = new byte[]{0, 10, 20, 30, 40};
+                byte gemLevel = (byte) RandomUtil.nextInt(GEM_LEVEL_COUNT);
+                id = (byte) (gemLevel + gemElementOffsets[RandomUtil.nextInt(gemElementOffsets.length)]);
+                short numb = (short) RandomUtil.nextInt(GEM_MIN_QUANTITY, GEM_MAX_QUANTITY);
                 if (user != null) {
-                    byte idItem = (byte) RandomUtil.nextInt(6);
-                    id = (byte) (idItem + nextItem[RandomUtil.nextInt(nextItem.length)]);
-                    user.addSpecialItem(id, (short) 1);
-                } else {
-                    byte idItem = (byte) (RandomUtil.nextInt(6) + 4);
-                    id = (byte) (idItem + nextItem[RandomUtil.nextInt(nextItem.length)]);
+                    user.addSpecialItem(id, numb);
                 }
-                str = "+1";
+                str = "+" + numb;
             }
             case 3 -> {
                 type = 3;
                 id = FightItemManager.getRandomItem();
-                byte numb;
+                byte numb = (byte) RandomUtil.nextInt(FIGHT_ITEM_MIN_QUANTITY, FIGHT_ITEM_MAX_QUANTITY);
                 if (user != null) {
-                    numb = (byte) RandomUtil.nextInt(1, 5);
                     user.updateFightItems(id, numb);
-                } else {
-                    numb = (byte) RandomUtil.nextInt(1, 10);
                 }
                 str = "+" + numb;
             }
             case 4 -> {
                 id = (byte) RandomUtil.nextInt(62, 68);
-                short numb;
+                short numb = (short) RandomUtil.nextInt(MATERIAL_MIN_QUANTITY, MATERIAL_MAX_QUANTITY);
                 if (user != null) {
-                    numb = (short) RandomUtil.nextInt(1, 5);
                     user.addSpecialItem(id, numb);
-                } else {
-                    numb = (short) RandomUtil.nextInt(1, 10);
                 }
                 str = "+" + numb;
             }
             default -> {
-                byte[] arrItems = new byte[]{54};
-                id = arrItems[RandomUtil.nextInt(arrItems.length)];
+                id = 54;
                 if (user != null) {
                     user.addSpecialItem(id, (short) 1);
                 }
@@ -231,6 +236,10 @@ public class GiftBoxService {
             }
         }
         return new Reward(id, type, str);
+    }
+
+    private static int roundDownTo50(int value) {
+        return (value / 50) * 50;
     }
 
     static boolean tryConsumeDailySession(int userId) {

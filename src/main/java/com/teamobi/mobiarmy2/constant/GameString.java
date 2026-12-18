@@ -85,6 +85,10 @@ public class GameString {
     public static final String GIFT_CODE_SUCCESS = "Sử dụng thành công";
     public static final String SPIN_WAIT_TIME = "Quay từ từ thôi bạn ơi!";
 
+    public static String createSpinDailyLimitMessage(int dailyLimit) {
+        return String.format("Bạn đã dùng hết %d lượt quay hôm nay. Quay lại vào ngày mai nhé!", dailyLimit);
+    }
+
     public static String createInviteMessage(String username) {
         return String.format("%s mời bạn chơi?", username);
     }
