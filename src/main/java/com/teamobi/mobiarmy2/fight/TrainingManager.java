@@ -5,13 +5,13 @@ import com.teamobi.mobiarmy2.constant.Cmd;
 import com.teamobi.mobiarmy2.entity.User;
 import com.teamobi.mobiarmy2.network.Message;
 import com.teamobi.mobiarmy2.network.MessageSender;
-import com.teamobi.mobiarmy2.util.RandomUtil;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.util.List;
+import java.util.concurrent.ThreadLocalRandom;
 
 @Slf4j
 public class TrainingManager implements IFightBase {
@@ -23,6 +23,7 @@ public class TrainingManager implements IFightBase {
     private byte windX;
     @Getter
     private byte windY;
+    private final WindGenerator windGenerator = new WindGenerator(ThreadLocalRandom.current());
     private final BulletManager bulletManager;
     @Getter
     private final FightMapManager fightMapManager;
@@ -99,27 +100,11 @@ public class TrainingManager implements IFightBase {
     }
 
     private void updateWind() {
-        if (RandomUtil.nextInt(0, 100) > 25) {
-            int[] range = getWindRange(trainingUser.getActiveCharacterId());
-
-            windX = (byte) RandomUtil.nextInt(-range[0], range[0]);
-            windY = (byte) RandomUtil.nextInt(-range[1], range[1]);
-        }
+        WindGenerator.Wind wind = windGenerator.roll(trainingUser.getActiveCharacterId());
+        windX = wind.x();
+        windY = wind.y();
 
         sendWindUpdate();
-    }
-
-    /**
-     * Lấy phạm vi gió dựa trên ID nhân vật của người chơi.
-     *
-     * @param characterId ID nhân vật của người chơi.
-     * @return mảng chứa phạm vi gió theo trục X và Y.
-     */
-    private int[] getWindRange(byte characterId) {
-        if (characterId == 9) {
-            return new int[]{60, 25};
-        }
-        return new int[]{70, 70};
     }
 
     private void sendWindUpdate() {
