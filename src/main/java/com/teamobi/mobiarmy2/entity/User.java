@@ -4,6 +4,7 @@ import com.teamobi.mobiarmy2.constant.Cmd;
 import com.teamobi.mobiarmy2.constant.GameConstants;
 import com.teamobi.mobiarmy2.constant.UserState;
 import com.teamobi.mobiarmy2.fight.FightWait;
+import com.teamobi.mobiarmy2.fight.Player;
 import com.teamobi.mobiarmy2.fight.TrainingManager;
 import com.teamobi.mobiarmy2.network.Message;
 import com.teamobi.mobiarmy2.network.MessageSender;
@@ -791,6 +792,26 @@ public class User {
         ability[3] = Utils.calculatePercentBonus(luckPoint * 10, totalPercentEquip[3]);
 
         return ability;
+    }
+
+    /**
+     * Damage percent of the active character from its own upgrade points only (no equipment, clan or team points),
+     * using the same formula as {@link #calculateCharacterAbilities}.
+     */
+    public int calculateBaseDamagePercent() {
+        short[] points = getCurrentAddedPoints();
+        return Math.max(0, points[1]) / 3 + 100;
+    }
+
+    /**
+     * Max HP scaled by the defense reduction ({@code Player.DEFENSE_HALF_EFFECT_POINT}), from upgrade points only:
+     * how much raw damage the active character can absorb without equipment.
+     */
+    public double calculateBaseEffectiveHp() {
+        short[] points = getCurrentAddedPoints();
+        int maxHp = 1000 + Math.max(0, points[0]) * 10;
+        int defense = Math.max(0, points[2]) * 10;
+        return (double) maxHp * (Player.DEFENSE_HALF_EFFECT_POINT + defense) / Player.DEFENSE_HALF_EFFECT_POINT;
     }
 
     public void addSpecialItem(byte id, short quantity) {

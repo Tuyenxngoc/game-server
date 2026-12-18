@@ -12,6 +12,7 @@ import java.lang.reflect.Field;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -176,7 +177,7 @@ class BulletAndAimRegressionTest {
         assertEquals(-((force * Utils.sin(angle)) >> 10), trainBullets.getFirst().getVy(), "Training Magenta vy must not add +5");
 
         // 2. Chế độ đấu thường (FightManager) -> phải cộng +5 lực
-        FightManager realFight = new FightManager(null, null, null);
+        FightManager realFight = newIsolatedFightManager();
         try {
             BulletManager fightBm = new BulletManager(realFight, realFight.getFightMapManager());
             Player fightMagenta = makePlayer(realFight, 9, 200, 400, -1);
@@ -213,7 +214,7 @@ class BulletAndAimRegressionTest {
 
     @Test
     void fightManagerGetForceArgXYHandlesBossCallsAndEdgeCasesSafely() throws Exception {
-        FightManager fm = new FightManager(null, null, null);
+        FightManager fm = newIsolatedFightManager();
         try {
             setMapDimensions(fm.getFightMapManager(), (short) 1200, (short) 600);
 
@@ -373,6 +374,12 @@ class BulletAndAimRegressionTest {
         Field h = FightMapManager.class.getDeclaredField("height");
         h.setAccessible(true);
         h.setShort(map, height);
+    }
+
+    // Dùng executor riêng thay vì FightLoopExecutor dùng chung: shutdownNow() lên một EventLoop con của group
+    // dùng chung làm FightManager tạo ở test sau (round-robin) nhận phải loop đã chết -> RejectedExecutionException.
+    private static FightManager newIsolatedFightManager() {
+        return new FightManager(null, null, null, Executors.newSingleThreadScheduledExecutor());
     }
 
     private static void shutdownFightLoop(FightManager fm) throws Exception {

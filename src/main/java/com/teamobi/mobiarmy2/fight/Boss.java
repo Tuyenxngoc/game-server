@@ -19,6 +19,13 @@ public abstract class Boss extends Player {
 
     public abstract void turnAction();
 
+    /**
+     * Applies this boss's {@code damagePercent} to damage dealt outside of {@link Bullet}, which already scales by it.
+     */
+    public int scaleDamage(int baseDamage) {
+        return (int) Math.round((double) baseDamage * damagePercent / 100);
+    }
+
     protected void moveToTarget(Player player) {
         //Lưu lại vị trí ban đầu
         int preX = x;

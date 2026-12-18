@@ -43,10 +43,12 @@ class MissionSystemCoreTest {
 
     private List<Message> sentMessages;
     private MessageSender recordingSender;
+    private List<LevelXpRequired> originalXpLevels;
 
     @BeforeEach
     void setUp() {
         MissionManager.clear();
+        originalXpLevels = new ArrayList<>(UserXpManager.LEVEL_XP_REQUIRED_LIST);
         UserXpManager.LEVEL_XP_REQUIRED_LIST.clear();
         for (short lvl = 1; lvl <= 20; lvl++) {
             UserXpManager.LEVEL_XP_REQUIRED_LIST.add(new LevelXpRequired(lvl, (lvl - 1) * 1000));
@@ -69,6 +71,7 @@ class MissionSystemCoreTest {
     void tearDown() {
         MissionManager.clear();
         UserXpManager.LEVEL_XP_REQUIRED_LIST.clear();
+        UserXpManager.LEVEL_XP_REQUIRED_LIST.addAll(originalXpLevels);
     }
 
     private User newUser(int missionArraySize) {

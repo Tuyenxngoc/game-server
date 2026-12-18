@@ -47,7 +47,7 @@ public class Ghost2 extends Boss {
         fightManager.sendPlayerFlyPosition(index);
 
         // Trừ máu người chơi
-        player.updateHP(-RandomUtil.nextInt(400, 800));
+        player.updateHP(-scaleDamage(RandomUtil.nextInt(400, 800)));
 
         // Tiếp tục chơi
         fightManager.doNextTurn();

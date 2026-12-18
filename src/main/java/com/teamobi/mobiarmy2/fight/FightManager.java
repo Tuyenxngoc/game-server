@@ -38,14 +38,20 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.*;
 import java.util.function.Predicate;
+import java.util.function.ToDoubleFunction;
 
 @Slf4j
 public class FightManager implements IFightManager {
     private static final int MAX_ELEMENT_FIGHT = 100;
     private static final int MAX_USER_FIGHT = 8;
     private static final int MAX_PLAY_TIME = 30;
-    public static final double BOSS_HP_SCALE_DIVISOR = 100.0;
     public static final double BOSS_HP_MAX_MULTIPLIER = 12.0;
+    // Máu hiệu dụng của nhân vật mới (1000 HP, gần như 0 phòng thủ): ở mức này boss giữ damage gốc.
+    public static final double BOSS_DAMAGE_BASE_EFFECTIVE_HP = 1000.0;
+    // Damage boss chỉ tăng 70% theo độ trâu của người chơi, và trần thấp hơn hẳn trần máu (x12):
+    // damage quá cao làm người yếu trong phòng bị hạ sau một phát, còn máu cao chỉ làm trận dài hơn.
+    public static final double BOSS_DAMAGE_SCALE_FACTOR = 0.7;
+    public static final double BOSS_DAMAGE_MAX_MULTIPLIER = 4.0;
     private static final byte[][] BOSS_COUNTS = {
             {4, 6, 6, 8, 8, 8, 10, 10},
             {4, 6, 6, 6, 8, 8, 10, 10},
@@ -102,6 +108,8 @@ public class FightManager implements IFightManager {
     private byte windX;
     @Getter
     private byte windY;
+    // ThreadLocalRandom.current() là singleton đọc seed theo thread đang chạy nên giữ làm field vẫn an toàn.
+    private final WindGenerator windGenerator = new WindGenerator(ThreadLocalRandom.current());
     private long startTime;
     private int nextBossId = -10;
 
@@ -118,6 +126,8 @@ public class FightManager implements IFightManager {
     private int lastGiftBoxSpawnTurn = 0;
     @Getter
     private double bossHpMultiplier = 1.0;
+    @Getter
+    private double bossDamageMultiplier = 1.0;
     private final int[] previousPlayerHp = new int[MAX_USER_FIGHT];
     @Getter
     private FightPhase phase = FightPhase.NOT_STARTED;
@@ -539,6 +549,7 @@ public class FightManager implements IFightManager {
         giftBoxSpawnedCount = 0;
         lastGiftBoxSpawnTurn = 0;
         bossHpMultiplier = 1.0;
+        bossDamageMultiplier = 1.0;
         Arrays.fill(previousPlayerHp, -1);
         phase = FightPhase.NOT_STARTED;
         currentMatch = null;
@@ -1176,32 +1187,17 @@ public class FightManager implements IFightManager {
 
     private void updateWind() {
         Player player = getPlayerTurn();
+        WindGenerator.Wind wind;
         if (player.getWindStopCount() > 0) {
             player.decreaseWindStopCount();
-
-            windX = 0;
-            windY = 0;
-        } else if (RandomUtil.nextInt(0, 100) > 25) {
-            int[] range = getWindRange(player.getCharacterId());
-
-            windX = (byte) RandomUtil.nextInt(-range[0], range[0]);
-            windY = (byte) RandomUtil.nextInt(-range[1], range[1]);
+            wind = WindGenerator.Wind.CALM;
+        } else {
+            wind = windGenerator.roll(player.getCharacterId());
         }
+        windX = wind.x();
+        windY = wind.y();
 
         sendWindUpdate();
-    }
-
-    /**
-     * Lấy phạm vi gió dựa trên ID nhân vật của người chơi.
-     *
-     * @param characterId ID nhân vật của người chơi.
-     * @return mảng chứa phạm vi gió theo trục X và Y.
-     */
-    private int[] getWindRange(byte characterId) {
-        if (characterId == 9) {
-            return new int[]{60, 25};
-        }
-        return new int[]{70, 70};
     }
 
     private int getCurrentTurn() {
@@ -1212,41 +1208,50 @@ public class FightManager implements IFightManager {
     }
 
     /**
-     * Khởi tạo ngẫu nhiên vị trí, số lượng và các loại chi tiết của Boss dựa theo
-     * ID của bản đồ.
-     * Số lượng Boss sẽ tự động co can (scale) theo số người chơi tham gia trong
-     * phòng (sử dụng mảng BOSS_COUNTS).
+     * Boss HP grows with the players' damage so the number of turns needed to kill a boss stays about the same.
+     *
+     * @param avgDamagePercent room average of {@link User#calculateBaseDamagePercent()}; 100 means no bonus
      */
-    static double calculateBossHpMultiplier(double avgTotalUpgradePoints) {
-        if (avgTotalUpgradePoints <= 0) {
-            return 1.0;
-        }
-        double multiplier = 1.0 + (avgTotalUpgradePoints / BOSS_HP_SCALE_DIVISOR);
-        return Math.min(multiplier, BOSS_HP_MAX_MULTIPLIER);
+    static double calculateBossHpMultiplier(double avgDamagePercent) {
+        return Math.clamp(avgDamagePercent / 100.0, 1.0, BOSS_HP_MAX_MULTIPLIER);
     }
 
-    double calculateRoomAverageUpgradePoints() {
+    /**
+     * Boss damage, identical for every player in the room, grows with how much damage the players can absorb.
+     *
+     * @param avgEffectiveHp room average of {@link User#calculateBaseEffectiveHp()}
+     */
+    static double calculateBossDamageMultiplier(double avgEffectiveHp) {
+        double ratio = avgEffectiveHp / BOSS_DAMAGE_BASE_EFFECTIVE_HP;
+        double multiplier = 1.0 + BOSS_DAMAGE_SCALE_FACTOR * (ratio - 1.0);
+        return Math.clamp(multiplier, 1.0, BOSS_DAMAGE_MAX_MULTIPLIER);
+    }
+
+    // Cả hai hệ số chỉ tính điểm cộng, cố ý bỏ qua trang bị / clan / điểm đồng đội:
+    // trang bị phải là lợi thế thật khi đánh boss, không bị boss scale bù lại.
+    double calculateRoomAverageDamagePercent() {
+        return averageOverHumanPlayers(User::calculateBaseDamagePercent, 100.0);
+    }
+
+    double calculateRoomAverageEffectiveHp() {
+        return averageOverHumanPlayers(User::calculateBaseEffectiveHp, BOSS_DAMAGE_BASE_EFFECTIVE_HP);
+    }
+
+    private double averageOverHumanPlayers(ToDoubleFunction<User> stat, double fallback) {
         if (players == null) {
-            return 0.0;
+            return fallback;
         }
-        long totalPoints = 0;
+        double total = 0;
         int countedPlayers = 0;
         for (int i = 0; i < MAX_USER_FIGHT; i++) {
             Player player = players[i];
             if (player == null || player.getUser() == null) {
                 continue;
             }
-            short[] addedPoints = player.getUser().getCurrentAddedPoints();
-            if (addedPoints != null) {
-                for (short p : addedPoints) {
-                    if (p > 0) {
-                        totalPoints += p;
-                    }
-                }
-            }
+            total += stat.applyAsDouble(player.getUser());
             countedPlayers++;
         }
-        return countedPlayers == 0 ? 0.0 : (double) totalPoints / countedPlayers;
+        return countedPlayers == 0 ? fallback : total / countedPlayers;
     }
 
     @Override
@@ -1257,12 +1262,23 @@ public class FightManager implements IFightManager {
         return Math.max(1, (int) Math.round(baseHp * bossHpMultiplier));
     }
 
+    /**
+     * Khởi tạo ngẫu nhiên vị trí, số lượng và các loại chi tiết của Boss dựa theo ID của bản đồ.
+     * Số lượng Boss tự động scale theo số người chơi trong phòng (mảng BOSS_COUNTS).
+     */
     private void initMapBosses() {
         byte playerCount = currentMatch != null ? currentMatch.numPlayers() : 0;
         if (playerCount <= 0) {
             return;
         }
-        bossHpMultiplier = calculateBossHpMultiplier(calculateRoomAverageUpgradePoints());
+        double avgDamagePercent = calculateRoomAverageDamagePercent();
+        double avgEffectiveHp = calculateRoomAverageEffectiveHp();
+        bossHpMultiplier = calculateBossHpMultiplier(avgDamagePercent);
+        bossDamageMultiplier = calculateBossDamageMultiplier(avgEffectiveHp);
+        log.info("Boss scaling map={} players={} avgDamage%={} avgEffectiveHp={} hpX={} damageX={}",
+                getMatchMapId(), playerCount, String.format("%.1f", avgDamagePercent),
+                String.format("%.0f", avgEffectiveHp), String.format("%.2f", bossHpMultiplier),
+                String.format("%.2f", bossDamageMultiplier));
         int countIndex = Math.min(playerCount - 1, BOSS_COUNTS[0].length - 1);
         List<Boss> spawnBosses = new ArrayList<>();
 
@@ -1775,6 +1791,10 @@ public class FightManager implements IFightManager {
                 break;
             }
 
+            // UFOPet là pet người chơi gọi ra, hộp quà không gây sát thương: không nhân hệ số damage boss.
+            if (!(boss instanceof UFOPet || boss instanceof GiftBox || boss instanceof GiftBoxFalling)) {
+                boss.setDamagePercent((int) Math.round(100 * bossDamageMultiplier));
+            }
             players[totalPlayers] = boss;
             boss.index = (byte) totalPlayers;
             totalPlayers++;

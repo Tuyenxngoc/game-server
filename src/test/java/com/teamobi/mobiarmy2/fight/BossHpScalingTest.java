@@ -23,29 +23,27 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class BossHpScalingTest {
 
     @Test
-    void calculateBossHpMultiplierFollowsFormulaAndCapsAtMax() {
-        assertEquals(1.0, FightManager.calculateBossHpMultiplier(-10.0), 1e-6);
+    void calculateBossHpMultiplierFollowsAverageDamageAndCapsAtMax() {
         assertEquals(1.0, FightManager.calculateBossHpMultiplier(0.0), 1e-6);
-        assertEquals(1.5, FightManager.calculateBossHpMultiplier(50.0), 1e-6);
-        assertEquals(2.0, FightManager.calculateBossHpMultiplier(100.0), 1e-6);
-        assertEquals(2.5, FightManager.calculateBossHpMultiplier(150.0), 1e-6);
-        assertEquals(4.0, FightManager.calculateBossHpMultiplier(300.0), 1e-6);
-        assertEquals(7.0, FightManager.calculateBossHpMultiplier(600.0), 1e-6);
-        assertEquals(FightManager.BOSS_HP_MAX_MULTIPLIER, FightManager.calculateBossHpMultiplier(1100.0), 1e-6);
+        assertEquals(1.0, FightManager.calculateBossHpMultiplier(100.0), 1e-6);
+        assertEquals(1.5, FightManager.calculateBossHpMultiplier(150.0), 1e-6);
+        assertEquals(2.0, FightManager.calculateBossHpMultiplier(200.0), 1e-6);
+        assertEquals(4.0, FightManager.calculateBossHpMultiplier(400.0), 1e-6);
+        assertEquals(FightManager.BOSS_HP_MAX_MULTIPLIER, FightManager.calculateBossHpMultiplier(1200.0), 1e-6);
         assertEquals(FightManager.BOSS_HP_MAX_MULTIPLIER, FightManager.calculateBossHpMultiplier(5000.0), 1e-6);
     }
 
     @Test
-    void initMapBossesScalesTRexAndBigBoomByRoomAverageUpgradePoints() throws Exception {
+    void initMapBossesScalesTRexAndBigBoomByRoomAverageDamage() throws Exception {
         FightManager fm = createBossMatch((byte) 34, (byte) 2, new short[][]{
-                {100, 100, 0, 0, 0},   // 200 điểm
-                {50, 50, 0, 0, 0}      // 100 điểm -> trung bình 150 điểm -> x2.5
+                {0, 300, 0, 0, 0},     // damage 200%
+                {300, 150, 300, 0, 0}  // damage 150% (điểm HP/phòng thủ không làm boss trâu hơn)
         });
 
         invokeNoArg(fm, "initMapBosses");
 
-        assertEquals(150.0, fm.calculateRoomAverageUpgradePoints(), 1e-6);
-        assertEquals(2.5, fm.getBossHpMultiplier(), 1e-6);
+        assertEquals(175.0, fm.calculateRoomAverageDamagePercent(), 1e-6);
+        assertEquals(1.75, fm.getBossHpMultiplier(), 1e-6);
 
         List<Boss> bosses = spawnedBosses(fm);
         TRex tRex = bosses.stream()
@@ -53,8 +51,8 @@ class BossHpScalingTest {
                 .map(TRex.class::cast)
                 .findFirst()
                 .orElseThrow();
-        assertEquals(20000, tRex.getMaxHp());
-        assertEquals(20000, tRex.getHp());
+        assertEquals(14000, tRex.getMaxHp());
+        assertEquals(14000, tRex.getHp());
 
         List<BigBoom> booms = bosses.stream()
                 .filter(BigBoom.class::isInstance)
@@ -62,15 +60,15 @@ class BossHpScalingTest {
                 .toList();
         assertTrue(booms.size() > 0);
         for (BigBoom boom : booms) {
-            assertEquals(1500, boom.getMaxHp());
+            assertEquals(1050, boom.getMaxHp());
         }
     }
 
     @Test
     void initMapBossesHandlesHighMultiplierWithoutShortOverflow() throws Exception {
-        // Trung bình 2000 điểm -> chạm trần x12.0 -> T-Rex 8000 * 12 = 96000 (> Short.MAX_VALUE 32767)
+        // 3300 điểm damage -> 1200% -> chạm trần x12.0 -> T-Rex 8000 * 12 = 96000 (> Short.MAX_VALUE 32767)
         FightManager fm = createBossMatch((byte) 34, (byte) 1, new short[][]{
-                {500, 500, 400, 300, 300}
+                {0, 3300, 0, 0, 0}
         });
 
         invokeNoArg(fm, "initMapBosses");
@@ -107,7 +105,7 @@ class BossHpScalingTest {
 
         invokeNoArg(fm, "initMapBosses");
 
-        assertEquals(0.0, fm.calculateRoomAverageUpgradePoints(), 1e-6);
+        assertEquals(100.0, fm.calculateRoomAverageDamagePercent(), 1e-6);
         assertEquals(1.0, fm.getBossHpMultiplier(), 1e-6);
         TRex tRex = spawnedBosses(fm).stream()
                 .filter(TRex.class::isInstance)
@@ -119,9 +117,9 @@ class BossHpScalingTest {
 
     @Test
     void balloonBodyStaysOneHpWhilePartsScaleCorrectly() throws Exception {
-        // 50 điểm -> x1.5
+        // 150 điểm damage -> 150% -> x1.5
         FightManager fm = createBossMatch((byte) 36, (byte) 1, new short[][]{
-                {0, 50, 0, 0, 0}
+                {0, 150, 0, 0, 0}
         });
 
         invokeNoArg(fm, "initMapBosses");

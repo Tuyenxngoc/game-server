@@ -66,11 +66,13 @@ class DailyMissionSystemTest {
     private MessageSender recordingSender;
     private HashMap<Byte, SpecialItem> originalSpecialItems;
     private List<com.teamobi.mobiarmy2.entity.FabricateItem> originalFabricateItems;
+    private List<LevelXpRequired> originalXpLevels;
 
     @BeforeEach
     void setUp() {
         MissionManager.clear();
         DailyMissionManager.clear();
+        originalXpLevels = new ArrayList<>(UserXpManager.LEVEL_XP_REQUIRED_LIST);
         UserXpManager.LEVEL_XP_REQUIRED_LIST.clear();
         for (short lvl = 1; lvl <= 20; lvl++) {
             UserXpManager.LEVEL_XP_REQUIRED_LIST.add(new LevelXpRequired(lvl, (lvl - 1) * 1000));
@@ -98,6 +100,7 @@ class DailyMissionSystemTest {
         MissionManager.clear();
         DailyMissionManager.clear();
         UserXpManager.LEVEL_XP_REQUIRED_LIST.clear();
+        UserXpManager.LEVEL_XP_REQUIRED_LIST.addAll(originalXpLevels);
         SpecialItemManager.SPECIAL_ITEMS.clear();
         SpecialItemManager.SPECIAL_ITEMS.putAll(originalSpecialItems);
         FabricateItemManager.restore(originalFabricateItems);
