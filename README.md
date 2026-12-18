@@ -1,8 +1,8 @@
 <div align="center">
-  <img src="src/main/resources/images/icon.png" alt="Mobi Army 2 Icon" width="96" />
-  <h1>Mobi Army 2 — Multiplayer Game Server</h1>
+  <img src="src/main/resources/images/icon.png" alt="Game Server Icon" width="96" />
+  <h1>Multiplayer Turn-Based Game Server</h1>
   <p>
-    A high-concurrency, server-authoritative TCP game server for the turn-based artillery game <strong>Mobi Army 2</strong>, built from scratch with <strong>Java 21 (Virtual Threads)</strong>, <strong>Netty 4</strong>, and <strong>MySQL</strong>.
+    A high-concurrency, server-authoritative TCP game server for 2D turn-based artillery combat, built from scratch with <strong>Java 21 (Virtual Threads)</strong>, <strong>Netty 4</strong>, and <strong>MySQL</strong>.
   </p>
 
   <p>
@@ -18,7 +18,7 @@
 
 ## Overview
 
-**Mobi Army 2 Server** is a full-featured backend (~220+ Java classes) that powers real-time matchmaking, turn-based artillery combat, clan systems, economy, and leaderboards over a **custom encrypted binary TCP protocol**.
+This repository is a full-featured backend (~220+ Java classes) powering real-time matchmaking, turn-based artillery combat, clan systems, economy, and leaderboards over a **custom encrypted binary TCP protocol**.
 
 Rather than relying on heavy frameworks (e.g., Spring/Hibernate), the server is engineered with explicit lifecycle management, raw JDBC with HikariCP connection pooling, and Netty's non-blocking I/O combined with Java 21 Virtual Threads for predictable low-latency gameplay.
 
@@ -47,78 +47,3 @@ flowchart LR
     Combat --> DAOs["19 DAO Classes<br/>(Raw JDBC + HikariCP)"]
     Services --> DAOs
     DAOs <--> DB[("MySQL Database")]
-```
-
----
-
-## Core Game Features
-
-| Area | Details |
-|---|---|
-| **Matchmaking & Rooms** | 7 room tiers (*Newbie, Intermediate, VIP, Arena, Freedom, Boss, Clan*) with bet validation, team balancing, and 10 boss-challenge variants. |
-| **Turn-Based Combat** | Up to 8 players per match, 30-second turn timer with auto-skip, 30+ characters, 40+ destructible maps, 50+ bullet physics subclasses, and 19 AI bosses. |
-| **Training Mode** | Single-player practice mode (`TrainingManager`) reusing the core physics and bullet engine without affecting rankings. |
-| **Progression & Economy** | 100+ weapons/armor pieces, in-game shop, missions, XP curves, and persistent player inventories. |
-| **Social & Competitive** | Guild/Clan management & clan shop, friends list, and periodic Top-Player leaderboards with bonus rewards. |
-
----
-
-## Project Structure
-
-All source code lives under `com.teamobi.mobiarmy2`:
-
-```text
-src/main/java/com/teamobi/mobiarmy2/
-├── app/        # Bootstrap, BeanRegistry, ApplicationContext, CLI console commands
-├── constant/   # ~80 protocol Cmd IDs, UserState, AccountStatus, GameString
-├── dao/        # 19 MySQL DAO classes (HikariCP, manual transactions)
-├── dto/        # Data transfer objects
-├── entity/     # Domain models (User, Character, Equipment, Room, ArmyMap, ...)
-├── fight/      # Turn-based combat engine (FightManager, TrainingManager, 19 Bosses, 50+ Bullets)
-├── network/    # Netty server, Session, Message, MessageRouter, codecs, 16 handlers
-├── server/     # Stateful singletons (ServerManager, RoomManager, MapManager, ...)
-├── service/    # GameDataService, LeaderboardService, ClanService, LoginRateLimiterService
-└── util/       # RandomUtil, Utils, MapTileExporter
-```
-
----
-
-## Tech Stack
-
-- **Language & Runtime:** Java 21 (Virtual Threads)
-- **Networking:** Netty 4.1 (`netty-all`)
-- **Database & Pooling:** MySQL (`mysql-connector-j`), HikariCP 5.1
-- **Security:** Diffie-Hellman key exchange, jBCrypt 0.4, Login Rate Limiter
-- **Utilities & Logging:** Gson, Lombok, SLF4J + Logback
-- **Build Tool:** Apache Maven (Fat JAR via `maven-assembly-plugin`)
-
----
-
-## Getting Started
-
-### Prerequisites
-
-- **JDK 21+**
-- **Apache Maven 3.8+**
-- **MySQL 8.0+**
-
-### Configuration
-
-1. Configure your MySQL connection in `src/main/resources/config/database.properties` (defaults to `localhost:3306`, database `army2`).
-2. Adjust server port (default `19149`), debug flags, and event schedules in `src/main/resources/config/army2.properties`.
-
-### Build & Run
-
-```bash
-# Compile and package into a standalone fat JAR (target/mobi-army2-server.jar)
-mvn clean package
-
-# Run the server
-java -server -Dfile.encoding=UTF-8 -Xms2000M -jar target/mobi-army2-server.jar
-```
-
-On Windows, you can also launch the server directly with:
-
-```bat
-run.bat
-```
