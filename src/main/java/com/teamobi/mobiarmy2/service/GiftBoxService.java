@@ -18,7 +18,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.*;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 @Slf4j
@@ -49,10 +48,8 @@ public class GiftBoxService {
     private static final Object SCHEDULER_LOCK = new Object();
     private static volatile ScheduledExecutorService sharedScheduler;
 
-    private static final Object DAILY_LIMIT_LOCK = new Object();
-    private static final AtomicReference<LocalDate> currentLimitDate = new AtomicReference<>(LocalDate.now());
-    private static final Map<Integer, Integer> dailySessionCounts = new ConcurrentHashMap<>();
-    private static volatile Supplier<LocalDate> dateSupplier = LocalDate::now;
+    // volatile vì test thay limiter mới (ngày giả lập) trong khi scheduler có thể đang đọc
+    private static volatile DailyUsageLimiter dailySessionLimiter = new DailyUsageLimiter(MAX_DAILY_GIFT_SESSIONS);
 
     private final MessageSender messageSender;
     private ScheduledFuture<?> giftTask;
@@ -243,41 +240,20 @@ public class GiftBoxService {
     }
 
     static boolean tryConsumeDailySession(int userId) {
-        LocalDate today = dateSupplier.get();
-        synchronized (DAILY_LIMIT_LOCK) {
-            if (!today.equals(currentLimitDate.get())) {
-                dailySessionCounts.clear();
-                currentLimitDate.set(today);
-            }
-            int used = dailySessionCounts.getOrDefault(userId, 0);
-            if (used >= MAX_DAILY_GIFT_SESSIONS) {
-                return false;
-            }
-            dailySessionCounts.put(userId, used + 1);
-            return true;
-        }
+        return dailySessionLimiter.tryConsume(userId);
     }
 
     static int getDailySessionCount(int userId) {
-        LocalDate today = dateSupplier.get();
-        synchronized (DAILY_LIMIT_LOCK) {
-            if (!today.equals(currentLimitDate.get())) {
-                return 0;
-            }
-            return dailySessionCounts.getOrDefault(userId, 0);
-        }
+        return dailySessionLimiter.getUsedToday(userId);
     }
 
     static boolean hasRemainingDailySession(int userId) {
-        return getDailySessionCount(userId) < MAX_DAILY_GIFT_SESSIONS;
+        return dailySessionLimiter.getRemainingToday(userId) > 0;
     }
 
     static void resetDailyLimitsForTest(Supplier<LocalDate> customDateSupplier) {
-        synchronized (DAILY_LIMIT_LOCK) {
-            dateSupplier = customDateSupplier != null ? customDateSupplier : LocalDate::now;
-            dailySessionCounts.clear();
-            currentLimitDate.set(dateSupplier.get());
-        }
+        dailySessionLimiter = new DailyUsageLimiter(MAX_DAILY_GIFT_SESSIONS,
+                customDateSupplier != null ? customDateSupplier : LocalDate::now);
     }
 
     private void ensureSchedulerRunning() {
