@@ -18,6 +18,7 @@ import java.util.List;
 public class UserMailDAO {
     public static final String REWARD_TYPE_XU = "XU";
     public static final String REWARD_TYPE_LUONG = "LUONG";
+    public static final String REWARD_TYPE_XP = "XP";
     public static final String SOURCE_TOP_CUP = "TOP_CUP";
 
     private final HikariCPManager hikariCPManager;
@@ -118,7 +119,7 @@ public class UserMailDAO {
 
     /**
      * Parses a numeric reward amount from JSON reward_value.
-     * Supports {"amount": 30000}, {"xu": 30000}, {"luong": 100}, {"value": 30000}, or a bare JSON number 30000.
+     * Supports {"amount": 30000}, {"xu": 30000}, {"luong": 100}, {"xp": 1000000}, {"value": 30000}, or a bare JSON number 30000.
      */
     public static int parseRewardAmount(String rewardValueJson) {
         if (rewardValueJson == null || rewardValueJson.isBlank()) {
@@ -131,7 +132,7 @@ public class UserMailDAO {
             }
             if (element.isJsonObject()) {
                 JsonObject obj = element.getAsJsonObject();
-                for (String key : new String[]{"amount", "xu", "luong", "value"}) {
+                for (String key : new String[]{"amount", "xu", "luong", "xp", "value"}) {
                     JsonElement val = obj.get(key);
                     if (val != null && val.isJsonPrimitive() && val.getAsJsonPrimitive().isNumber()) {
                         return val.getAsInt();

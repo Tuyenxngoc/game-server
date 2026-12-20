@@ -318,11 +318,15 @@ public class AuthMessageHandler extends BaseMessageHandler {
             String rewardType = mail.getRewardType();
             boolean isXu = UserMailDAO.REWARD_TYPE_XU.equalsIgnoreCase(rewardType);
             boolean isLuong = UserMailDAO.REWARD_TYPE_LUONG.equalsIgnoreCase(rewardType);
-            if (!isXu && !isLuong) {
+            boolean isXp = UserMailDAO.REWARD_TYPE_XP.equalsIgnoreCase(rewardType);
+            if (!isXu && !isLuong && !isXp) {
+                continue;
+            }
+            if (isXp && (user.getXps() == null || user.getLevels() == null || user.getPoints() == null)) {
                 continue;
             }
 
-            if (claimMailAtomically(user, mail.getUserMailId(), isXu, amount)) {
+            if (claimMailAtomically(user, mail.getUserMailId(), rewardType, amount)) {
                 String msg = (mail.getContent() != null && !mail.getContent().isBlank())
                         ? mail.getContent()
                         : (isXu ? GameString.createDailyTopRewardMessage(amount) : mail.getTitle());
@@ -333,16 +337,21 @@ public class AuthMessageHandler extends BaseMessageHandler {
         }
     }
 
-    private boolean claimMailAtomically(User user, long mailId, boolean isXu, int amount) {
+    private boolean claimMailAtomically(User user, long mailId, String rewardType, int amount) {
         if (hikariCPManager != null && userPersistenceService != null) {
             synchronized (user) {
                 int prevXu = user.getXu();
                 int prevLuong = user.getLuong();
-                if (isXu) {
-                    user.updateXu(amount);
-                } else {
-                    user.updateLuong(amount);
-                }
+                byte activeCharId = user.getActiveCharacterId();
+                int[] xps = user.getXps();
+                int[] levels = user.getLevels();
+                int[] points = user.getPoints();
+                int prevXp = xps != null ? xps[activeCharId] : 0;
+                int prevLevel = levels != null ? levels[activeCharId] : 0;
+                int prevPoint = points != null ? points[activeCharId] : 0;
+
+                applyReward(user, rewardType, amount);
+
                 long versionBeforeSave = user.getMutationVersion();
                 boolean[] claimedFlag = {false};
                 boolean txOk = hikariCPManager.transaction(connection -> {
@@ -358,18 +367,33 @@ public class AuthMessageHandler extends BaseMessageHandler {
                 }
                 user.setXu(prevXu);
                 user.setLuong(prevLuong);
+                if (xps != null) {
+                    xps[activeCharId] = prevXp;
+                }
+                if (levels != null) {
+                    levels[activeCharId] = prevLevel;
+                }
+                if (points != null) {
+                    points[activeCharId] = prevPoint;
+                }
                 return false;
             }
         }
         if (!userMailDAO.markClaimed(mailId)) {
             return false;
         }
-        if (isXu) {
-            user.updateXu(amount);
-        } else {
-            user.updateLuong(amount);
-        }
+        applyReward(user, rewardType, amount);
         return true;
+    }
+
+    private void applyReward(User user, String rewardType, int amount) {
+        if (UserMailDAO.REWARD_TYPE_XU.equalsIgnoreCase(rewardType)) {
+            user.updateXu(amount);
+        } else if (UserMailDAO.REWARD_TYPE_LUONG.equalsIgnoreCase(rewardType)) {
+            user.updateLuong(amount);
+        } else if (UserMailDAO.REWARD_TYPE_XP.equalsIgnoreCase(rewardType)) {
+            user.updateXp(amount);
+        }
     }
 
     private void updateUserFromDTO(Session session, UserDTO userDTO) {

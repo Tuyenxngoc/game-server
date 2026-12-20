@@ -56,10 +56,11 @@ class AuthMailRewardClaimTest {
 
         UserMailDTO mail1 = new UserMailDTO(1L, 42, "Top 1", "Thưởng top 1", "XU", "{\"amount\":30000}", "TOP_CUP", 20261213L);
         UserMailDTO mail2 = new UserMailDTO(2L, 42, "Quà lượng", "Thưởng lượng", "LUONG", "{\"amount\":25}", "EVENT", 1L);
+        UserMailDTO mail3 = new UserMailDTO(3L, 42, "Quà XP", "Thưởng XP", "XP", "{\"amount\":500}", "ADMIN", 2L);
         // Simulate a duplicate entry with same mailId to verify idempotency via markClaimed
         UserMailDTO mail1Dup = new UserMailDTO(1L, 42, "Top 1", "Thưởng top 1", "XU", "{\"amount\":30000}", "TOP_CUP", 20261213L);
 
-        FakeUserMailDAO mailDAO = new FakeUserMailDAO(List.of(mail1, mail2, mail1Dup));
+        FakeUserMailDAO mailDAO = new FakeUserMailDAO(List.of(mail1, mail2, mail3, mail1Dup));
         AuthMessageHandler handler = new AuthMessageHandler(
                 null, null, null, null, mailDAO, null, null, null, null
         );
@@ -68,19 +69,26 @@ class AuthMailRewardClaimTest {
         user.setUserId(42);
         user.setXu(5000);
         user.setLuong(10);
+        user.setActiveCharacterId((byte) 0);
+        user.setLevels(new int[]{1});
+        user.setXps(new int[]{100});
+        user.setPoints(new int[]{0});
 
         handler.claimPendingRewards(user);
 
         assertEquals(5000 + 30000, user.getXu());
         assertEquals(10 + 25, user.getLuong());
-        assertEquals(2, sender.adminMessages.size());
+        assertEquals(100 + 500, user.getCurrentXp());
+        assertEquals(3, sender.adminMessages.size());
         assertTrue(sender.adminMessages.contains("Thưởng top 1"));
         assertTrue(sender.adminMessages.contains("Thưởng lượng"));
+        assertTrue(sender.adminMessages.contains("Thưởng XP"));
 
         // Calling a second time must not grant anything again
         handler.claimPendingRewards(user);
         assertEquals(35000, user.getXu());
         assertEquals(35, user.getLuong());
-        assertEquals(2, sender.adminMessages.size());
+        assertEquals(600, user.getCurrentXp());
+        assertEquals(3, sender.adminMessages.size());
     }
 }
