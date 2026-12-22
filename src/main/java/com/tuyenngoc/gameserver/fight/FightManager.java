@@ -78,10 +78,10 @@ public class FightManager implements IFightManager {
     public static final long MIN_VALID_MATCH_DURATION_MS = 5_000L;
     public static final long MIN_GIFT_BOX_DURATION_MS = 60_000L;
     public static final int MIN_GIFT_BOX_SHOTS_PER_TEAM = 2;
-    // Mọi trận thắng boss đều có nguyên liệu, không giới hạn số trận mỗi ngày: đây là nguồn chính ngoài shop để chế đồ
+    // Thắng boss có 30% nhận nguyên liệu (8–12 cái), 70% còn lại nhận 2–3 item chiến đấu (chỉ nhận một trong hai)
     private static final int BOSS_WIN_MATERIAL_MIN = 8;
     private static final int BOSS_WIN_MATERIAL_MAX = 12;
-    private static final int BOSS_WIN_FIGHT_ITEM_CHANCE_PERCENT = 70;
+    private static final int BOSS_WIN_MATERIAL_CHANCE_PERCENT = 30;
     public static final int MAX_GIFT_BOXES_PER_MATCH = 2;
     public static final int GIFT_BOX_MIN_TURN = 3;
     public static final int GIFT_BOX_SPAWN_COOLDOWN_TURNS = 3;
@@ -2362,13 +2362,13 @@ public class FightManager implements IFightManager {
     private void grantBossWinReward(User user) {
         StringJoiner reward = new StringJoiner(", ", "Phần thưởng diệt trùm của bạn là ", "");
 
-        short materialQuantity = (short) RandomUtil.nextInt(BOSS_WIN_MATERIAL_MIN, BOSS_WIN_MATERIAL_MAX);
-        SpecialItemChest material = new SpecialItemChest(materialQuantity,
-                SpecialItemManager.getSpecialItemById(getRewardMaterialId()));
-        user.updateInventory(null, null, List.of(material), null);
-        reward.add(materialQuantity + "x " + material.getItem().getName());
-
-        if (RandomUtil.nextInt(100) < BOSS_WIN_FIGHT_ITEM_CHANCE_PERCENT) {
+        if (RandomUtil.nextInt(100) < BOSS_WIN_MATERIAL_CHANCE_PERCENT) {
+            short materialQuantity = (short) RandomUtil.nextInt(BOSS_WIN_MATERIAL_MIN, BOSS_WIN_MATERIAL_MAX);
+            SpecialItemChest material = new SpecialItemChest(materialQuantity,
+                    SpecialItemManager.getSpecialItemById(getRewardMaterialId()));
+            user.updateInventory(null, null, List.of(material), null);
+            reward.add(materialQuantity + "x " + material.getItem().getName());
+        } else {
             int count = RandomUtil.nextInt(2, 3);
             for (int k = 0; k < count; k++) {
                 byte itemIndex = FightItemManager.getRandomItem();

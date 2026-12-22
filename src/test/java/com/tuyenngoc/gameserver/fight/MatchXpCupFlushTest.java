@@ -212,21 +212,28 @@ class MatchXpCupFlushTest {
     }
 
     @Test
-    void everyBossWinGrantsEightToTwelveMaterialsAndSometimesFightItems() throws Exception {
+    void bossWinGrantsEightToTwelveMaterialsOrFightItems() throws Exception {
         byte ufoMaterialId = 68;
-        int totalFightItems = 0;
-        for (int i = 0; i < 40; i++) {
+        int materialWins = 0;
+        int fightItemWins = 0;
+        for (int i = 0; i < 80; i++) {
             FightManager fm = createFight(true, 1, 10_000L, new RecordingMessageSender());
             Player winner = addPlayer(fm, 0, true, 100, 200, 10, new RecordingMessageSender());
             invokeFightComplete(fm, MatchResult.BLUE_WIN);
 
             int materials = winner.getUser().getInventorySpecialItemCount(ufoMaterialId);
-            assertTrue(materials >= 8 && materials <= 12, "Boss win granted " + materials + " materials");
             int fightItems = countFightItems(winner.getUser());
-            assertTrue(fightItems == 0 || fightItems == 2 || fightItems == 3, "Boss win granted " + fightItems + " fight items");
-            totalFightItems += fightItems;
+            if (materials > 0) {
+                assertTrue(materials >= 8 && materials <= 12, "Boss win granted " + materials + " materials");
+                assertEquals(0, fightItems, "Material win must not also grant fight items");
+                materialWins++;
+            } else {
+                assertTrue(fightItems == 2 || fightItems == 3, "Boss win granted " + fightItems + " fight items");
+                fightItemWins++;
+            }
         }
-        assertTrue(totalFightItems > 0, "Boss wins must still be able to grant fight items");
+        assertTrue(materialWins > 0, "Boss wins must sometimes grant materials");
+        assertTrue(fightItemWins > 0, "Boss wins must sometimes grant fight items");
     }
 
     private static int countFightItems(User user) {
