@@ -15,6 +15,7 @@ import com.tuyenngoc.gameserver.server.EquipmentManager;
 import com.tuyenngoc.gameserver.server.ExchangeLimitManager;
 import com.tuyenngoc.gameserver.server.FabricateItemManager;
 import com.tuyenngoc.gameserver.server.SpecialItemManager;
+import com.tuyenngoc.gameserver.util.EquipmentStatRoller;
 import com.tuyenngoc.gameserver.util.RandomUtil;
 
 import java.io.DataInputStream;
@@ -22,6 +23,7 @@ import java.io.DataOutputStream;
 import java.io.IOException;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -584,17 +586,12 @@ public class InventoryMessageHandler extends BaseMessageHandler {
                     }
 
                     for (byte i = 0; i < 5; i++) {
-                        byte[] addPoints = new byte[5];
-                        byte[] addPercents = new byte[5];
-                        for (byte n = 0; n < 5; n++) {
-                            addPoints[n] = (byte) RandomUtil.nextInt(15, 20);
-                            addPercents[n] = (byte) RandomUtil.nextInt(8, 10);
-                        }
+                        EquipmentStatRoller.RolledStats stats = rollUniformStats(15, 20, 8, 10);
                         EquipmentChest newEquip = new EquipmentChest();
                         newEquip.setEquipment(EquipmentManager.getEquipment(us(session).getActiveCharacterId(), i, (short) (30 + i)));
                         newEquip.setVipLevel((byte) 1);
-                        newEquip.setAddPoints(addPoints);
-                        newEquip.setAddPercents(addPercents);
+                        newEquip.setAddPoints(stats.points());
+                        newEquip.setAddPercents(stats.percents());
 
                         us(session).addEquipment(newEquip);
                     }
@@ -608,17 +605,12 @@ public class InventoryMessageHandler extends BaseMessageHandler {
                     }
 
                     for (byte i = 0; i < 5; i++) {
-                        byte[] addPoints = new byte[5];
-                        byte[] addPercents = new byte[5];
-                        for (byte n = 0; n < 5; n++) {
-                            addPoints[n] = (byte) RandomUtil.nextInt(20, 25);
-                            addPercents[n] = (byte) RandomUtil.nextInt(10, 12);
-                        }
+                        EquipmentStatRoller.RolledStats stats = rollUniformStats(20, 25, 10, 12);
                         EquipmentChest newEquip = new EquipmentChest();
                         newEquip.setEquipment(EquipmentManager.getEquipment(us(session).getActiveCharacterId(), i, (short) (30 + i)));
                         newEquip.setVipLevel((byte) 2);
-                        newEquip.setAddPoints(addPoints);
-                        newEquip.setAddPercents(addPercents);
+                        newEquip.setAddPoints(stats.points());
+                        newEquip.setAddPercents(stats.percents());
 
                         us(session).addEquipment(newEquip);
                     }
@@ -632,17 +624,12 @@ public class InventoryMessageHandler extends BaseMessageHandler {
                     }
 
                     for (byte i = 0; i < 5; i++) {
-                        byte[] addPoints = new byte[5];
-                        byte[] addPercents = new byte[5];
-                        for (byte n = 0; n < 5; n++) {
-                            addPoints[n] = (byte) RandomUtil.nextInt(25, 30);
-                            addPercents[n] = (byte) RandomUtil.nextInt(12, 14);
-                        }
+                        EquipmentStatRoller.RolledStats stats = rollUniformStats(25, 30, 12, 14);
                         EquipmentChest newEquip = new EquipmentChest();
                         newEquip.setEquipment(EquipmentManager.getEquipment(us(session).getActiveCharacterId(), i, (short) (30 + i)));
                         newEquip.setVipLevel((byte) 3);
-                        newEquip.setAddPoints(addPoints);
-                        newEquip.setAddPercents(addPercents);
+                        newEquip.setAddPoints(stats.points());
+                        newEquip.setAddPercents(stats.percents());
 
                         us(session).addEquipment(newEquip);
                     }
@@ -675,24 +662,14 @@ public class InventoryMessageHandler extends BaseMessageHandler {
                     byte[][] maxPercents = {{0, 4, 0, 0, 4}, {4, 0, 0, 4, 0}, {0, 0, 4, 0, 4}, {4, 4, 0, 0, 0}, {0, 0, 4, 4, 0}};
                     byte[][] minPercents = {{0, 2, 0, 0, 2}, {2, 0, 0, 2, 0}, {0, 0, 2, 0, 2}, {2, 2, 0, 0, 0}, {0, 0, 2, 2, 0}};
                     for (byte i = 0; i < 5; i++) {
-                        byte[] generatedPoints = new byte[5];
-                        byte[] generatedPercents = new byte[5];
-
-                        byte[] currentMaxPoints = maxPoints[i];
-                        byte[] currentMinPoints = minPoints[i];
-                        byte[] currentMaxPercents = maxPercents[i];
-                        byte[] currentMinPercents = minPercents[i];
-
-                        for (byte n = 0; n < 5; n++) {
-                            generatedPoints[n] = (byte) RandomUtil.nextInt(currentMinPoints[n], currentMaxPoints[n]);
-                            generatedPercents[n] = (byte) RandomUtil.nextInt(currentMinPercents[n], currentMaxPercents[n]);
-                        }
+                        EquipmentStatRoller.RolledStats stats = EquipmentStatRoller.roll(
+                                minPoints[i], maxPoints[i], minPercents[i], maxPercents[i]);
 
                         EquipmentChest newEquipment = new EquipmentChest();
                         newEquipment.setEquipment(EquipmentManager.getEquipment(us(session).getActiveCharacterId(), i, (short) (25 + i)));
                         newEquipment.setVipLevel((byte) 1);
-                        newEquipment.setAddPoints(generatedPoints);
-                        newEquipment.setAddPercents(generatedPercents);
+                        newEquipment.setAddPoints(stats.points());
+                        newEquipment.setAddPercents(stats.percents());
 
                         us(session).addEquipment(newEquipment);
                     }
@@ -710,24 +687,14 @@ public class InventoryMessageHandler extends BaseMessageHandler {
                     byte[][] maxPercents = {{0, 6, 0, 0, 6}, {6, 0, 0, 6, 0}, {0, 0, 6, 0, 6}, {6, 6, 0, 0, 0}, {0, 0, 6, 6, 0}};
                     byte[][] minPercents = {{0, 4, 0, 0, 4}, {4, 0, 0, 4, 0}, {0, 0, 4, 0, 4}, {4, 4, 0, 0, 0}, {0, 0, 4, 4, 0}};
                     for (byte i = 0; i < 5; i++) {
-                        byte[] generatedPoints = new byte[5];
-                        byte[] generatedPercents = new byte[5];
-
-                        byte[] currentMaxPoints = maxPoints[i];
-                        byte[] currentMinPoints = minPoints[i];
-                        byte[] currentMaxPercents = maxPercents[i];
-                        byte[] currentMinPercents = minPercents[i];
-
-                        for (byte n = 0; n < 5; n++) {
-                            generatedPoints[n] = (byte) RandomUtil.nextInt(currentMinPoints[n], currentMaxPoints[n]);
-                            generatedPercents[n] = (byte) RandomUtil.nextInt(currentMinPercents[n], currentMaxPercents[n]);
-                        }
+                        EquipmentStatRoller.RolledStats stats = EquipmentStatRoller.roll(
+                                minPoints[i], maxPoints[i], minPercents[i], maxPercents[i]);
 
                         EquipmentChest newEquipment = new EquipmentChest();
                         newEquipment.setEquipment(EquipmentManager.getEquipment(us(session).getActiveCharacterId(), i, (short) (25 + i)));
                         newEquipment.setVipLevel((byte) 2);
-                        newEquipment.setAddPoints(generatedPoints);
-                        newEquipment.setAddPercents(generatedPercents);
+                        newEquipment.setAddPoints(stats.points());
+                        newEquipment.setAddPercents(stats.percents());
 
                         us(session).addEquipment(newEquipment);
                     }
@@ -745,24 +712,14 @@ public class InventoryMessageHandler extends BaseMessageHandler {
                     byte[][] maxPercents = {{0, 8, 0, 0, 8}, {8, 0, 0, 8, 0}, {0, 0, 8, 0, 8}, {8, 8, 0, 0, 0}, {0, 0, 8, 8, 0}};
                     byte[][] minPercents = {{0, 6, 0, 0, 6}, {6, 0, 0, 6, 0}, {0, 0, 6, 0, 6}, {6, 6, 0, 0, 0}, {0, 0, 6, 6, 0}};
                     for (byte i = 0; i < 5; i++) {
-                        byte[] generatedPoints = new byte[5];
-                        byte[] generatedPercents = new byte[5];
-
-                        byte[] currentMaxPoints = maxPoints[i];
-                        byte[] currentMinPoints = minPoints[i];
-                        byte[] currentMaxPercents = maxPercents[i];
-                        byte[] currentMinPercents = minPercents[i];
-
-                        for (byte n = 0; n < 5; n++) {
-                            generatedPoints[n] = (byte) RandomUtil.nextInt(currentMinPoints[n], currentMaxPoints[n]);
-                            generatedPercents[n] = (byte) RandomUtil.nextInt(currentMinPercents[n], currentMaxPercents[n]);
-                        }
+                        EquipmentStatRoller.RolledStats stats = EquipmentStatRoller.roll(
+                                minPoints[i], maxPoints[i], minPercents[i], maxPercents[i]);
 
                         EquipmentChest newEquipment = new EquipmentChest();
                         newEquipment.setEquipment(EquipmentManager.getEquipment(us(session).getActiveCharacterId(), i, (short) (25 + i)));
                         newEquipment.setVipLevel((byte) 3);
-                        newEquipment.setAddPoints(generatedPoints);
-                        newEquipment.setAddPercents(generatedPercents);
+                        newEquipment.setAddPoints(stats.points());
+                        newEquipment.setAddPercents(stats.percents());
 
                         us(session).addEquipment(newEquipment);
                     }
@@ -805,6 +762,18 @@ public class InventoryMessageHandler extends BaseMessageHandler {
                 messageSender.sendServerMessage(us(session), rewardMessage.toString());
             }
         }
+    }
+
+    private static EquipmentStatRoller.RolledStats rollUniformStats(int minPoint, int maxPoint,
+                                                                    int minPercent, int maxPercent) {
+        return EquipmentStatRoller.roll(
+                filledStats(minPoint), filledStats(maxPoint), filledStats(minPercent), filledStats(maxPercent));
+    }
+
+    private static byte[] filledStats(int value) {
+        byte[] stats = new byte[5];
+        Arrays.fill(stats, (byte) value);
+        return stats;
     }
 
     private void confirmSpecialItemUse(Session session, SpecialItemChest specialItemChest) throws IOException {

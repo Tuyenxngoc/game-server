@@ -761,6 +761,137 @@ class InventoryLogicTest {
         assertTrue(limitManager.isGoldLimitReached(2));
     }
 
+    @Test
+    void craftedEquipmentStatsFollowQualityTiers() throws Exception {
+        Equipment requiredGun = createTemplateEquipment((short) 100, (byte) 0, 5000, -1, false);
+        Equipment goldGun = createTemplateEquipment((short) 102, (byte) 0, 10000, -1, false);
+        SpecialItem scroll = createSpecialItem((byte) 80, "Formula Scroll");
+        scroll.setPriceXu(1);
+
+        Formula formula = new Formula();
+        formula.setMaterial(scroll);
+        formula.setRequiredEquip(requiredGun);
+        formula.setResultEquip(goldGun);
+        formula.setAddPointsMin(new byte[]{25, 25, 25, 25, 25});
+        formula.setAddPointsMax(new byte[]{30, 30, 30, 30, 30});
+        formula.setAddPercentsMin(new byte[]{12, 12, 12, 12, 12});
+        formula.setAddPercentsMax(new byte[]{14, 14, 14, 14, 14});
+        FormulaManager.addFormula(formula);
+
+        FormulaMessageHandler formulaHandler = new FormulaMessageHandler(recordingSender);
+        User user = newUser(1);
+        Session session = newSession(user);
+        int crafts = 40;
+        for (int i = 0; i < crafts; i++) {
+            EquipmentChest requiredChest = new EquipmentChest();
+            requiredChest.setEquipment(requiredGun);
+            user.addEquipment(requiredChest);
+            formulaHandler.handleMergeEquipments(session, new Message(Cmd.FOMULA, new byte[]{80, 2, 0}));
+        }
+
+        assertEquals(crafts, user.getEquipmentChest().size());
+        for (EquipmentChest crafted : user.getEquipmentChest().values()) {
+            assertEquals(goldGun, crafted.getEquipment());
+            assertMatchesQualityTier(crafted, formula.getAddPointsMin(), formula.getAddPointsMax(),
+                    formula.getAddPercentsMin(), formula.getAddPercentsMax());
+        }
+    }
+
+    @Test
+    void tetGoldSetStatsFollowQualityTiers() throws Exception {
+        byte[][] pointRanges = {{15, 20}, {20, 25}, {25, 30}};
+        byte[][] percentRanges = {{8, 10}, {10, 12}, {12, 14}};
+        for (int vip = 0; vip < 3; vip++) {
+            for (EquipmentChest equip : exchangeTetSets((byte) 86, (short) 30, (vip + 1) * 50)) {
+                assertEquals(vip + 1, equip.getVipLevel());
+                assertMatchesQualityTier(equip, filled(pointRanges[vip][0]), filled(pointRanges[vip][1]),
+                        filled(percentRanges[vip][0]), filled(percentRanges[vip][1]));
+            }
+        }
+    }
+
+    @Test
+    void tetSilverSetStatsFollowQualityTiersAndKeepFixedStats() throws Exception {
+        int[] mainStatByType = {1, 0, 2, 3, 4};
+        int[][] percentStatsByType = {{1, 4}, {0, 3}, {2, 4}, {0, 1}, {2, 3}};
+        byte[] fixedPoints = {5, 7, 9};
+        byte[][] mainRanges = {{10, 15}, {15, 20}, {20, 25}};
+        byte[][] percentRanges = {{2, 4}, {4, 6}, {6, 8}};
+        for (int vip = 0; vip < 3; vip++) {
+            for (EquipmentChest equip : exchangeTetSets((byte) 87, (short) 25, (vip + 1) * 50)) {
+                assertEquals(vip + 1, equip.getVipLevel());
+                byte type = equip.getEquipment().getEquipType();
+                byte[] pointsMin = filled(fixedPoints[vip]);
+                byte[] pointsMax = filled(fixedPoints[vip]);
+                pointsMin[mainStatByType[type]] = mainRanges[vip][0];
+                pointsMax[mainStatByType[type]] = mainRanges[vip][1];
+                byte[] percentsMin = new byte[5];
+                byte[] percentsMax = new byte[5];
+                for (int stat : percentStatsByType[type]) {
+                    percentsMin[stat] = percentRanges[vip][0];
+                    percentsMax[stat] = percentRanges[vip][1];
+                }
+                assertMatchesQualityTier(equip, pointsMin, pointsMax, percentsMin, percentsMax);
+            }
+        }
+    }
+
+    private List<EquipmentChest> exchangeTetSets(byte cakeId, short firstEquipIndex, int quantity) throws IOException {
+        SpecialItem cake = createSpecialItem(cakeId, "Cake");
+        cake.setUsable(true);
+        for (byte equipType = 0; equipType < 5; equipType++) {
+            EquipmentManager.addEquipment(createTemplateEquipment(
+                    (short) (firstEquipIndex + equipType), equipType, 0, -1, false));
+        }
+        ServerConfig tetConfig = new ServerConfig();
+        tetConfig.setTet(true);
+
+        int players = 10;
+        List<EquipmentChest> equips = new ArrayList<>();
+        for (int i = 0; i < players; i++) {
+            User user = newUser(i + 1);
+            user.getSpecialItemChest().put(cakeId, new SpecialItemChest((short) quantity, cake));
+            Session session = newSession(user);
+            InventoryMessageHandler handler =
+                    new InventoryMessageHandler(recordingSender, tetConfig, new ExchangeLimitManager());
+            handler.imbueGem(session, createImbueSelectMessage(new int[][]{{cakeId, quantity}}));
+            handler.imbueGem(session, new Message(Cmd.IMBUE, new byte[]{1}));
+            equips.addAll(user.getEquipmentChest().values());
+        }
+        assertEquals(players * 5, equips.size());
+        return equips;
+    }
+
+    private static byte[] filled(byte value) {
+        return new byte[]{value, value, value, value, value};
+    }
+
+    /**
+     * A maxed stat only exists on the rarest tier, where at most three stats are maxed and the rest sit at max - 1.
+     */
+    private static void assertMatchesQualityTier(EquipmentChest equip, byte[] pointsMin, byte[] pointsMax,
+                                                 byte[] percentsMin, byte[] percentsMax) {
+        int maxed = 0;
+        int belowNearMax = 0;
+        for (int i = 0; i < 10; i++) {
+            boolean isPoint = i < 5;
+            int value = isPoint ? equip.getAddPoints()[i] : equip.getAddPercents()[i - 5];
+            int min = isPoint ? pointsMin[i] : percentsMin[i - 5];
+            int max = isPoint ? pointsMax[i] : percentsMax[i - 5];
+            assertTrue(value >= min && value <= max, "Stat " + i + " = " + value + " outside [" + min + ", " + max + "]");
+            if (min == max) {
+                continue;
+            }
+            if (value == max) {
+                maxed++;
+            } else if (value < max - 1) {
+                belowNearMax++;
+            }
+        }
+        assertTrue(maxed <= 3, "At most 3 stats may be maxed but found " + maxed);
+        assertTrue(maxed == 0 || belowNearMax == 0, "Item with a maxed stat must have every other stat at max - 1");
+    }
+
     private SpecialItem createSpecialItem(byte id, String name) {
         SpecialItem item = new SpecialItem();
         item.setId(id);

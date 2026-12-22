@@ -11,7 +11,7 @@ import com.tuyenngoc.gameserver.network.Message;
 import com.tuyenngoc.gameserver.network.MessageSender;
 import com.tuyenngoc.gameserver.network.Session;
 import com.tuyenngoc.gameserver.server.FormulaManager;
-import com.tuyenngoc.gameserver.util.RandomUtil;
+import com.tuyenngoc.gameserver.util.EquipmentStatRoller;
 
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
@@ -172,18 +172,15 @@ public class FormulaMessageHandler extends BaseMessageHandler {
 
                                 // Khởi tạo trang bị mới và random chỉ số TRƯỚC khi trừ xu và nguyên liệu
                                 if (hasAllItems && hasValidStatRanges(formula)) {
-                                    byte[] addPoints = new byte[5];
-                                    byte[] addPercents = new byte[5];
-                                    for (int i = 0; i < 5; i++) {
-                                        addPoints[i] = (byte) RandomUtil.nextInt(formula.getAddPointsMin()[i], formula.getAddPointsMax()[i]);
-                                        addPercents[i] = (byte) RandomUtil.nextInt(formula.getAddPercentsMin()[i], formula.getAddPercentsMax()[i]);
-                                    }
+                                    EquipmentStatRoller.RolledStats stats = EquipmentStatRoller.roll(
+                                            formula.getAddPointsMin(), formula.getAddPointsMax(),
+                                            formula.getAddPercentsMin(), formula.getAddPercentsMax());
 
                                     EquipmentChest newEquip = new EquipmentChest();
                                     newEquip.setEquipment(formula.getResultEquip());
                                     newEquip.setVipLevel((byte) (formula.getLevel() + 1));
-                                    newEquip.setAddPoints(addPoints);
-                                    newEquip.setAddPercents(addPercents);
+                                    newEquip.setAddPoints(stats.points());
+                                    newEquip.setAddPercents(stats.percents());
 
                                     // Thực hiện trừ xu / nguyên liệu và thêm trang bị mới
                                     if (!hasMaterial) {
