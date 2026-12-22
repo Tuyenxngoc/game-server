@@ -189,8 +189,7 @@ public class FormulaMessageHandler extends BaseMessageHandler {
                                     user.updateInventory(null, requiredEquip, null, itemsToRemove);
                                     user.addEquipment(newEquip);
                                     resultMessage = GameString.createCraftSuccessMessage(
-                                            formula.getResultEquip().getName(), newEquip.getVipLevel(),
-                                            stats.tier(), hasMaterial ? 0 : materialPriceXu);
+                                            formula.getResultEquip().getName(), newEquip.getVipLevel(), stats.tier());
                                 }
                             }
                         }

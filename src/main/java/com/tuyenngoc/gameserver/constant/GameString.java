@@ -89,15 +89,9 @@ public class GameString {
         return String.format("Bạn đã dùng hết %d lượt quay hôm nay. Quay lại vào ngày mai nhé!", dailyLimit);
     }
 
-    /**
-     * @param xuPaid xu charged in place of the formula scroll, or 0 if a scroll was consumed
-     */
-    public static String createCraftSuccessMessage(String equipName, int equipLevel, Tier tier, int xuPaid) {
+    public static String createCraftSuccessMessage(String equipName, int equipLevel, Tier tier) {
         String opening = tier == Tier.RARE ? "TUYỆT TÁC! Bạn đã rèn được" : "Rèn thành công";
-        String payment = xuPaid > 0
-                ? String.format("Đã trừ %s xu.", Utils.formatThousands(xuPaid))
-                : "Đã dùng 1 công thức.";
-        return String.format("%s %s cấp %d [%s]. %s", opening, equipName, equipLevel, tier.getDisplayName(), payment);
+        return String.format("%s %s cấp %d [%s].", opening, equipName, equipLevel, tier.getDisplayName());
     }
 
     public static String createInviteMessage(String username) {

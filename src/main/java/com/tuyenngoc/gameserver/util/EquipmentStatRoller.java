@@ -22,7 +22,7 @@ public final class EquipmentStatRoller {
     private static final int[] MAXED_STAT_WEIGHTS = {60, 30, 10};
 
     private static final Tier[] TIERS = Tier.values();
-    private static final int[] TIER_WEIGHTS = {60, 27, 10, 3};
+    private static final int[] TIER_WEIGHTS = {60, 30, 7, 3};
 
     private EquipmentStatRoller() {
     }
@@ -113,7 +113,7 @@ public final class EquipmentStatRoller {
     }
 
     // Đồ bạc chỉ có 3 chỉ số được random nên bậc khá khoảng 1/6 số lần sẽ ra đều hết như bậc đẹp;
-    // phải hạ bớt một chỉ số, nếu không tỉ lệ bậc đẹp thực tế của đồ bạc sẽ cao hơn 10%.
+    // phải hạ bớt một chỉ số, nếu không tỉ lệ bậc đẹp thực tế của đồ bạc sẽ cao hơn cấu hình.
     private static void breakEvenRoll(List<Stat> stats) {
         if (stats.stream().anyMatch(stat -> stat.value < stat.nearMax())) {
             return;

@@ -801,7 +801,7 @@ class InventoryLogicTest {
     }
 
     @Test
-    void craftMessageAnnouncesQualityTierAndWhatWasPaid() throws Exception {
+    void craftMessageAnnouncesOnlyQualityTier() throws Exception {
         Equipment requiredGun = createTemplateEquipment((short) 100, (byte) 0, 5000, -1, false);
         Equipment goldGun = createTemplateEquipment((short) 102, (byte) 0, 10000, -1, false);
         goldGun.setName("súng vàng");
@@ -839,9 +839,9 @@ class InventoryLogicTest {
             String message = lastCraftMessage();
             assertEquals(message.contains("[Tuyệt Tác]"), message.startsWith("TUYỆT TÁC! "), message);
             assertTrue(message.contains("súng vàng cấp 3 [" + tierNameFromGoldStats(crafted) + "]"), message);
-            // Có 20 công thức: 20 lần đầu dùng công thức, sau đó mới tới xu
-            assertTrue(message.endsWith(i < 20 ? "Đã dùng 1 công thức." : "Đã trừ 50.000 xu."), message);
+            assertTrue(message.endsWith("]."), message);
         }
+        // Có 20 công thức cho 40 lần chế: 20 lần sau phải trả bằng xu
         assertEquals(4_000_000, user.getXu());
         assertEquals(0, user.getInventorySpecialItemCount((byte) 80));
     }

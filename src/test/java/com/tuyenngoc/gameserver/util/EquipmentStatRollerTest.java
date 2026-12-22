@@ -134,7 +134,7 @@ class EquipmentStatRollerTest {
                 belowGood++;
             }
         }
-        assertEquals(0.10, even / (double) ROLLS, 0.01);
+        assertEquals(0.07, even / (double) ROLLS, 0.01);
         assertEquals(0.03, maxed / (double) ROLLS, 0.006);
         // Món bậc thường có cả 5 điểm bằng 27 (1/243) không phân biệt được với bậc khá
         assertEquals(0.60 * 242 / 243, belowGood / (double) ROLLS, 0.015);
