@@ -24,7 +24,8 @@ import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicReference;
 
 public class ShopMessageHandler extends BaseMessageHandler {
-    public static final int MAX_MATERIAL_PURCHASE_LIMIT = 20;
+    // Tổng số nguyên liệu mọi loại được mua mỗi ngày; không vượt 127 vì User.materialsPurchased là byte
+    public static final int MAX_MATERIAL_PURCHASE_LIMIT = 100;
 
     private final UserCharacterDAO userCharacterDAO;
     private final HikariCPManager hikariCPManager;
@@ -226,9 +227,16 @@ public class ShopMessageHandler extends BaseMessageHandler {
         }
 
         // Kiểm tra số lượng đang có trong rương
-        if (itemId != 50 && us(session).getInventorySpecialItemCount(itemId) + quantity > GameConstants.MAX_SPECIAL_ITEM_SLOTS) {
-            messageSender.sendServerMessage(us(session), GameString.CHEST_MAXIMUM_REACHED);
-            return;
+        if (itemId != 50) {
+            int ownedQuantity = us(session).getInventorySpecialItemCount(itemId);
+            if (ownedQuantity + quantity > GameConstants.MAX_QUANTITY) {
+                messageSender.sendServerMessage(us(session), GameString.CHEST_MAXIMUM_REACHED);
+                return;
+            }
+            if (ownedQuantity == 0 && us(session).getSpecialItemChest().size() >= GameConstants.MAX_SPECIAL_ITEM_SLOTS) {
+                messageSender.sendServerMessage(us(session), GameString.CHEST_NO_SPACE);
+                return;
+            }
         }
 
         SpecialItem item = SpecialItemManager.getSpecialItemById(itemId);

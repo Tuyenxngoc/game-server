@@ -892,6 +892,78 @@ class InventoryLogicTest {
         assertTrue(maxed == 0 || belowNearMax == 0, "Item with a maxed stat must have every other stat at max - 1");
     }
 
+    @Test
+    void shopAllowsStackAboveOneHundredUpToMaxQuantity() throws Exception {
+        SpecialItem gem = createSaleItem((byte) 20, false);
+        User user = newUser(1);
+        user.getSpecialItemChest().put(gem.getId(), new SpecialItemChest((short) 100, gem));
+        ShopMessageHandler shopHandler = new ShopMessageHandler(recordingSender, null, null, null);
+
+        shopHandler.handleSpecialItemShop(newSession(user), buySpecialItemMessage(gem.getId(), 100));
+        assertEquals(200, user.getInventorySpecialItemCount(gem.getId()));
+
+        user.getSpecialItemById(gem.getId()).setQuantity((short) (GameConstants.MAX_QUANTITY - 1));
+        int xuBefore = user.getXu();
+        shopHandler.handleSpecialItemShop(newSession(user), buySpecialItemMessage(gem.getId(), 2));
+        assertEquals(GameConstants.MAX_QUANTITY - 1, user.getInventorySpecialItemCount(gem.getId()));
+        assertEquals(xuBefore, user.getXu(), "Must not charge for items the stack cannot hold");
+        assertEquals(GameString.CHEST_MAXIMUM_REACHED, lastServerMessage());
+    }
+
+    @Test
+    void shopRejectsNewItemWhenAllSlotsAreUsed() throws Exception {
+        SpecialItem owned = createSaleItem((byte) 0, false);
+        User user = newUser(1);
+        for (byte id = 0; id < GameConstants.MAX_SPECIAL_ITEM_SLOTS; id++) {
+            user.getSpecialItemChest().put(id, new SpecialItemChest((short) 1, createSaleItem(id, false)));
+        }
+        SpecialItem extra = createSaleItem(GameConstants.MAX_SPECIAL_ITEM_SLOTS, false);
+        ShopMessageHandler shopHandler = new ShopMessageHandler(recordingSender, null, null, null);
+
+        int xuBefore = user.getXu();
+        shopHandler.handleSpecialItemShop(newSession(user), buySpecialItemMessage(extra.getId(), 1));
+        assertEquals(0, user.getInventorySpecialItemCount(extra.getId()));
+        assertEquals(xuBefore, user.getXu());
+        assertEquals(GameString.CHEST_NO_SPACE, lastServerMessage());
+
+        shopHandler.handleSpecialItemShop(newSession(user), buySpecialItemMessage(owned.getId(), 1));
+        assertEquals(2, user.getInventorySpecialItemCount(owned.getId()), "Existing stacks need no new slot");
+    }
+
+    @Test
+    void shopLimitsMaterialsToOneHundredPerDayAcrossAllMaterials() throws Exception {
+        SpecialItem iron = createSaleItem((byte) 63, true);
+        SpecialItem silver = createSaleItem((byte) 65, true);
+        User user = newUser(1);
+        Session session = newSession(user);
+        ShopMessageHandler shopHandler = new ShopMessageHandler(recordingSender, null, null, null);
+
+        shopHandler.handleSpecialItemShop(session, buySpecialItemMessage(iron.getId(), 60));
+        shopHandler.handleSpecialItemShop(session, buySpecialItemMessage(silver.getId(), 41));
+        assertEquals(60, user.getInventorySpecialItemCount(iron.getId()));
+        assertEquals(0, user.getInventorySpecialItemCount(silver.getId()));
+
+        shopHandler.handleSpecialItemShop(session, buySpecialItemMessage(silver.getId(), 40));
+        assertEquals(40, user.getInventorySpecialItemCount(silver.getId()));
+        assertEquals(100, user.getMaterialsPurchased());
+
+        shopHandler.handleSpecialItemShop(session, buySpecialItemMessage(iron.getId(), 1));
+        assertEquals(60, user.getInventorySpecialItemCount(iron.getId()));
+        assertEquals(GameString.MATERIAL_PURCHASE_LIMIT, lastServerMessage());
+    }
+
+    private SpecialItem createSaleItem(byte id, boolean material) {
+        SpecialItem item = createSpecialItem(id, "Item" + id);
+        item.setPriceXu(10);
+        item.setOnSale(true);
+        item.setMaterial(material);
+        return item;
+    }
+
+    private Message buySpecialItemMessage(byte itemId, int quantity) {
+        return new Message(Cmd.SHOP_LINHTINH, new byte[]{1, 0, itemId, (byte) quantity});
+    }
+
     private SpecialItem createSpecialItem(byte id, String name) {
         SpecialItem item = new SpecialItem();
         item.setId(id);
