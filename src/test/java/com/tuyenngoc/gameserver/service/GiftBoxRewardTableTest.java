@@ -49,6 +49,28 @@ class GiftBoxRewardTableTest {
         }
     }
 
+    @Test
+    void quarterOfGiftsAreFiveToFifteenMaterials() {
+        GiftBoxService service = new GiftBoxService(null);
+        int materialGifts = 0;
+        int minQuantity = Integer.MAX_VALUE;
+        int maxQuantity = 0;
+
+        for (int i = 0; i < ROLLS; i++) {
+            GiftBoxService.Reward reward = service.generateAndProcessReward(null);
+            if (categoryOf(reward) == 4) {
+                materialGifts++;
+                int quantity = Integer.parseInt(reward.str.substring(1));
+                minQuantity = Math.min(minQuantity, quantity);
+                maxQuantity = Math.max(maxQuantity, quantity);
+            }
+        }
+
+        assertEquals(0.25, (double) materialGifts / ROLLS, 0.015);
+        assertEquals(5, minQuantity);
+        assertEquals(15, maxQuantity);
+    }
+
     private static void assertRange(GiftBoxService.Reward reward, int min, int max) {
         int quantity = Integer.parseInt(reward.str.substring(1));
         assertTrue(quantity >= min && quantity <= max,

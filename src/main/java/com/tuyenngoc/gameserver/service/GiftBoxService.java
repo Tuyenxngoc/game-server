@@ -29,10 +29,10 @@ public class GiftBoxService {
     private static final int PENDING_CLAIM_TIMEOUT_SECONDS = 5; // Thời gian tối đa chờ client gửi -3 sau MAP_SELECT
     public static final int MAX_DAILY_GIFT_SESSIONS = 10; // Giới hạn số lần mở quà cuối trận mỗi ngày / tài khoản
 
-    // Bảng thưởng mỗi ô quà (trọng số /1000): Xu 25%, XP 15%, Ngọc 15%, Item chiến đấu 25%, Nguyên liệu 18%, Item hiếm 54: 2%.
-    // Đã nâng từ bảng cũ (giá trị kỳ vọng xu + item ~408 xu/ô) lên ~700 xu/ô để hộp thắng trận đáng giá hơn.
+    // Bảng thưởng mỗi ô quà (trọng số /1000): Xu 25%, XP 15%, Ngọc 15%, Item chiến đấu 18%, Nguyên liệu 25%, Item hiếm 54: 2%.
+    // Đã nâng từ bảng cũ (giá trị kỳ vọng xu + item ~408 xu/ô) lên ~590 xu/ô để hộp thắng trận đáng giá hơn.
     // Ô thứ 4 trở đi tốn XU_COST_PER_GIFT nên kỳ vọng xu + item vẫn dưới chi phí; ngọc/nguyên liệu mới là phần lãi.
-    static final int[] REWARD_WEIGHTS = {250, 150, 150, 250, 180, 20};
+    static final int[] REWARD_WEIGHTS = {250, 150, 150, 180, 250, 20};
     static final int XU_MIN = 300;
     static final int XU_MAX = 3049;
     static final int XP_MIN = 100;
@@ -42,8 +42,8 @@ public class GiftBoxService {
     static final int GEM_MAX_QUANTITY = 2;
     static final int FIGHT_ITEM_MIN_QUANTITY = 2;
     static final int FIGHT_ITEM_MAX_QUANTITY = 6;
-    static final int MATERIAL_MIN_QUANTITY = 2;
-    static final int MATERIAL_MAX_QUANTITY = 6;
+    static final int MATERIAL_MIN_QUANTITY = 5;
+    static final int MATERIAL_MAX_QUANTITY = 15;
 
     private static final Object SCHEDULER_LOCK = new Object();
     private static volatile ScheduledExecutorService sharedScheduler;

@@ -211,6 +211,43 @@ class MatchXpCupFlushTest {
         assertEquals(950, dis2.readInt(), "Total cup int must reflect exact updated cup");
     }
 
+    @Test
+    void everyBossWinGrantsEightToTwelveMaterialsAndSometimesFightItems() throws Exception {
+        byte ufoMaterialId = 68;
+        int totalFightItems = 0;
+        for (int i = 0; i < 40; i++) {
+            FightManager fm = createFight(true, 1, 10_000L, new RecordingMessageSender());
+            Player winner = addPlayer(fm, 0, true, 100, 200, 10, new RecordingMessageSender());
+            invokeFightComplete(fm, MatchResult.BLUE_WIN);
+
+            int materials = winner.getUser().getInventorySpecialItemCount(ufoMaterialId);
+            assertTrue(materials >= 8 && materials <= 12, "Boss win granted " + materials + " materials");
+            int fightItems = countFightItems(winner.getUser());
+            assertTrue(fightItems == 0 || fightItems == 2 || fightItems == 3, "Boss win granted " + fightItems + " fight items");
+            totalFightItems += fightItems;
+        }
+        assertTrue(totalFightItems > 0, "Boss wins must still be able to grant fight items");
+    }
+
+    private static int countFightItems(User user) {
+        int total = 0;
+        // Item 0 và 1 là item miễn phí, updateFightItems luôn đặt lại về 99
+        for (int i = 2; i < user.getFightItems().length; i++) {
+            total += user.getFightItems()[i];
+        }
+        return total;
+    }
+
+    @Test
+    void bossLossGrantsNoMaterials() throws Exception {
+        RecordingMessageSender sender = new RecordingMessageSender();
+        FightManager fm = createFight(true, 1, 10_000L, sender);
+        Player loser = addPlayer(fm, 0, true, 100, 200, 10, sender);
+        invokeFightComplete(fm, MatchResult.RED_WIN);
+
+        assertTrue(loser.getUser().getSpecialItemChest().isEmpty());
+    }
+
     private FightManager createFight(boolean bossRoom, int numPlayers, long elapsedMs, MessageSender sender) throws Exception {
         ScheduledExecutorService loop = Executors.newSingleThreadScheduledExecutor();
         createdLoops.add(loop);

@@ -36,6 +36,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.StringJoiner;
 import java.util.concurrent.*;
 import java.util.function.Predicate;
 import java.util.function.ToDoubleFunction;
@@ -77,6 +78,10 @@ public class FightManager implements IFightManager {
     public static final long MIN_VALID_MATCH_DURATION_MS = 5_000L;
     public static final long MIN_GIFT_BOX_DURATION_MS = 60_000L;
     public static final int MIN_GIFT_BOX_SHOTS_PER_TEAM = 2;
+    // Mọi trận thắng boss đều có nguyên liệu, không giới hạn số trận mỗi ngày: đây là nguồn chính ngoài shop để chế đồ
+    private static final int BOSS_WIN_MATERIAL_MIN = 8;
+    private static final int BOSS_WIN_MATERIAL_MAX = 12;
+    private static final int BOSS_WIN_FIGHT_ITEM_CHANCE_PERCENT = 70;
     public static final int MAX_GIFT_BOXES_PER_MATCH = 2;
     public static final int GIFT_BOX_MIN_TURN = 3;
     public static final int GIFT_BOX_SPAWN_COOLDOWN_TURNS = 3;
@@ -2223,31 +2228,7 @@ public class FightManager implements IFightManager {
                         user.updateXp(bossBonusXp, true);
                         player.addBonusAllXpUp(appliedBossXp);
 
-                        int chance = RandomUtil.nextInt(100);
-                        if (chance < 30) {// 30% nhận nguyên liệu
-                            short quantity = (short) RandomUtil.nextInt(1, 5);
-                            byte id = getRewardMaterialId();
-
-                            SpecialItemChest newItem = new SpecialItemChest(quantity,
-                                    SpecialItemManager.getSpecialItemById(id));
-                            user.updateInventory(null, null, List.of(newItem), null);
-
-                            String reward = String.format("Phần thưởng diệt trùm của bạn là %dx %s",
-                                    newItem.getQuantity(), newItem.getItem().getName());
-                            messageSender.sendServerMessage(user, reward);
-                        } else {
-                            StringBuilder reward = new StringBuilder("Phần thưởng diệt trùm của bạn là ");
-                            int count = RandomUtil.nextInt(2, 3);
-                            for (int k = 0; k < count; k++) {
-                                byte indexItem = FightItemManager.getRandomItem();
-                                byte quantity = 1;
-                                user.updateFightItems(indexItem, quantity);
-                                reward.append(quantity).append("x ");
-                                reward.append(FightItemManager.FIGHT_ITEMS.get(indexItem).getName()).append(", ");
-                            }
-                            reward.deleteCharAt(reward.length() - 2);
-                            messageSender.sendServerMessage(user, reward.toString());
-                        }
+                        grantBossWinReward(user);
                     }
 
                     // Cộng xp cho clan (cup clan được tính theo tổng cup thành viên).
@@ -2376,6 +2357,26 @@ public class FightManager implements IFightManager {
             case 1 -> user.updateMission(14, 1); // Dùng Miss 6 thắng
             case 2 -> user.updateMission(15, 1); // Dùng Proton thắng
         }
+    }
+
+    private void grantBossWinReward(User user) {
+        StringJoiner reward = new StringJoiner(", ", "Phần thưởng diệt trùm của bạn là ", "");
+
+        short materialQuantity = (short) RandomUtil.nextInt(BOSS_WIN_MATERIAL_MIN, BOSS_WIN_MATERIAL_MAX);
+        SpecialItemChest material = new SpecialItemChest(materialQuantity,
+                SpecialItemManager.getSpecialItemById(getRewardMaterialId()));
+        user.updateInventory(null, null, List.of(material), null);
+        reward.add(materialQuantity + "x " + material.getItem().getName());
+
+        if (RandomUtil.nextInt(100) < BOSS_WIN_FIGHT_ITEM_CHANCE_PERCENT) {
+            int count = RandomUtil.nextInt(2, 3);
+            for (int k = 0; k < count; k++) {
+                byte itemIndex = FightItemManager.getRandomItem();
+                user.updateFightItems(itemIndex, (byte) 1);
+                reward.add("1x " + FightItemManager.FIGHT_ITEMS.get(itemIndex).getName());
+            }
+        }
+        messageSender.sendServerMessage(user, reward.toString());
     }
 
     private byte getRewardMaterialId() {
