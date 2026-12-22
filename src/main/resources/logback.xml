@@ -61,8 +61,8 @@
 
     <!--
         Mặc định INFO: ở mức DEBUG, mỗi gói tin gửi đi ghi một dòng log ngay trên fight-loop.
-        Cần debug thì bật khi chạy: java -DAPP_LOG_LEVEL=DEBUG -jar target/mobi-army2-server.jar
+        Cần debug thì bật khi chạy: java -DAPP_LOG_LEVEL=DEBUG -jar target/game-server.jar
     -->
-    <logger name="com.teamobi.mobiarmy2" level="${APP_LOG_LEVEL:-INFO}"/>
+    <logger name="com.tuyenngoc.gameserver" level="${APP_LOG_LEVEL:-INFO}"/>
 
 </configuration>

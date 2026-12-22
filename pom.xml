@@ -3,19 +3,19 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
 
     <modelVersion>4.0.0</modelVersion>
-    <groupId>com.teamobi</groupId>
-    <artifactId>mobi-army2-server</artifactId>
+    <groupId>com.tuyenngoc</groupId>
+    <artifactId>game-server</artifactId>
     <version>1.0.0-SNAPSHOT</version>
     <packaging>jar</packaging>
-    <name>mobi-army2-server</name>
-    <description>Server for MobiArmy2 game</description>
-    <url>http://mobiarmy2.teamobi.com/</url>
+    <name>game-server</name>
+    <description>Multiplayer turn-based game server</description>
+    <url>https://github.com/Tuyenxngoc/game-server</url>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <maven.compiler.source>21</maven.compiler.source>
         <maven.compiler.target>21</maven.compiler.target>
-        <exec.mainClass>com.teamobi.mobiarmy2.app.MobiArmy2</exec.mainClass>
+        <exec.mainClass>com.tuyenngoc.gameserver.app.GameServer</exec.mainClass>
         <lombok.version>1.18.30</lombok.version>
     </properties>
 
@@ -124,7 +124,7 @@
                 <artifactId>maven-assembly-plugin</artifactId>
                 <version>3.7.1</version>
                 <configuration>
-                    <finalName>mobi-army2-server</finalName>
+                    <finalName>game-server</finalName>
                     <appendAssemblyId>false</appendAssemblyId>
                     <archive>
                         <manifest>

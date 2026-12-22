@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Build & Run
 
 ```bash
-mvn clean package          # Compile and build fat JAR (target/mobi-army2-server.jar)
+mvn clean package          # Compile and build fat JAR (target/game-server.jar)
 mvn clean compile          # Compile only
 run.bat                    # Launch server (JVM -server, -Xmx2g, UTF-8, port 19149)
 mvn test                   # Run JUnit 5 tests (src/test/java)
@@ -16,21 +16,21 @@ There is no lint step.
 
 ## Configuration
 
-- `src/main/resources/config/army2.properties` — server port (19149), debug flag, resource cache versions, event dates
+- `src/main/resources/config/server.properties` — server port (19149), debug flag, resource cache versions, event dates
 - `src/main/resources/config/database.properties` — MySQL connection (default: localhost:3306, db `army2`, user `root`)
 - HikariCP pool: 5–10 connections, 30 s timeout
 
 ## Architecture
 
-This is a **Netty TCP game server** for a turn-based multiplayer mobile game (Mobi Army 2). The stack is Java 21 with virtual threads, HikariCP, SLF4J/Logback, and a hand-rolled binary protocol.
+This is a **Netty TCP game server** for a turn-based multiplayer mobile game. The stack is Java 21 with virtual threads, HikariCP, SLF4J/Logback, and a hand-rolled binary protocol.
 
 ### Package Layout
 
-All code lives under `com.teamobi.mobiarmy2`:
+All code lives under `com.tuyenngoc.gameserver`:
 
 | Package | Contents |
 |---|---|
-| `app` | Bootstrap & CLI: `MobiArmy2`, `BeanRegistry`, `ApplicationContext`, `ConsoleCommandRunner` |
+| `app` | Bootstrap & CLI: `GameServer`, `BeanRegistry`, `ApplicationContext`, `ConsoleCommandRunner` |
 | `constant` | `Cmd` (~80 command IDs), `UserState`, `AccountStatus`, `GameString` |
 | `dao` | 19 DAO classes (MySQL via HikariCP, no ORM) |
 | `dto` | Data transfer objects between layers |
@@ -43,7 +43,7 @@ All code lives under `com.teamobi.mobiarmy2`:
 
 ### Startup & Dependency Wiring
 
-`MobiArmy2` → `BeanRegistry.registerBeans()` manually instantiates every singleton in order (configs → DB → DAOs → services → managers → `ServerManager`) → `ApplicationContext` acts as a service locator via `getBean(Class)`. There is no DI framework; all wiring is explicit in `BeanRegistry.java`.
+`GameServer` → `BeanRegistry.registerBeans()` manually instantiates every singleton in order (configs → DB → DAOs → services → managers → `ServerManager`) → `ApplicationContext` acts as a service locator via `getBean(Class)`. There is no DI framework; all wiring is explicit in `BeanRegistry.java`.
 
 `ServerManager` bootstraps the Netty `ServerBootstrap`, holds two `ConcurrentHashMap`s (session ID → Session, user ID → Session) used everywhere for broadcast and lookups.
 
