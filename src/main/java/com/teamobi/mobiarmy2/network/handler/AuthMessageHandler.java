@@ -237,6 +237,14 @@ public class AuthMessageHandler extends BaseMessageHandler {
 
         boolean loginCompleted = false;
         try {
+            // Bản đọc trước khi giành quyền có thể đã cũ: phiên trước có thể vừa lưu DB và nhả userId.
+            // Phải đọc lại ở đây, nếu không lần lưu sau sẽ ghi đè mất dữ liệu phiên đó vừa lưu.
+            userDTO = userDAO.findByAccountId(us(session).getAccountId());
+            if (userDTO == null) {
+                sendMessageLoginFail(session, GameString.LOGIN_FAILED);
+                return;
+            }
+
             //Dữ liệu tài khoản
             updateUserFromDTO(session, userDTO);
 
