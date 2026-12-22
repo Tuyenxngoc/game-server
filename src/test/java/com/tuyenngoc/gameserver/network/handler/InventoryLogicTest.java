@@ -25,11 +25,14 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -795,6 +798,108 @@ class InventoryLogicTest {
             assertMatchesQualityTier(crafted, formula.getAddPointsMin(), formula.getAddPointsMax(),
                     formula.getAddPercentsMin(), formula.getAddPercentsMax());
         }
+    }
+
+    @Test
+    void craftMessageAnnouncesQualityTierAndWhatWasPaid() throws Exception {
+        Equipment requiredGun = createTemplateEquipment((short) 100, (byte) 0, 5000, -1, false);
+        Equipment goldGun = createTemplateEquipment((short) 102, (byte) 0, 10000, -1, false);
+        goldGun.setName("súng vàng");
+        SpecialItem scroll = createSpecialItem((byte) 80, "Formula Scroll");
+        scroll.setPriceXu(50_000);
+
+        Formula formula = new Formula();
+        formula.setMaterial(scroll);
+        formula.setLevel((byte) 2);
+        formula.setRequiredEquip(requiredGun);
+        formula.setResultEquip(goldGun);
+        formula.setAddPointsMin(filled((byte) 25));
+        formula.setAddPointsMax(filled((byte) 30));
+        formula.setAddPercentsMin(filled((byte) 12));
+        formula.setAddPercentsMax(filled((byte) 14));
+        FormulaManager.addFormula(formula);
+
+        FormulaMessageHandler formulaHandler = new FormulaMessageHandler(recordingSender);
+        User user = newUser(1);
+        user.setXu(5_000_000);
+        user.addSpecialItemChest(new SpecialItemChest((short) 20, scroll));
+        Session session = newSession(user);
+
+        for (int i = 0; i < 40; i++) {
+            EquipmentChest requiredChest = new EquipmentChest();
+            requiredChest.setEquipment(requiredGun);
+            requiredChest.setVipLevel((byte) 2);
+            user.addEquipment(requiredChest);
+            Set<Integer> keysBefore = new HashSet<>(user.getEquipmentChest().keySet());
+
+            formulaHandler.handleMergeEquipments(session, new Message(Cmd.FOMULA, new byte[]{80, 2, 0}));
+
+            EquipmentChest crafted = user.getEquipmentChest().values().stream()
+                    .filter(equip -> !keysBefore.contains(equip.getKey())).findFirst().orElseThrow();
+            String message = lastCraftMessage();
+            assertEquals(message.contains("[Tuyệt Tác]"), message.startsWith("TUYỆT TÁC! "), message);
+            assertTrue(message.contains("súng vàng cấp 3 [" + tierNameFromGoldStats(crafted) + "]"), message);
+            // Có 20 công thức: 20 lần đầu dùng công thức, sau đó mới tới xu
+            assertTrue(message.endsWith(i < 20 ? "Đã dùng 1 công thức." : "Đã trừ 50.000 xu."), message);
+        }
+        assertEquals(4_000_000, user.getXu());
+        assertEquals(0, user.getInventorySpecialItemCount((byte) 80));
+    }
+
+    @Test
+    void failedCraftKeepsFailureMessage() throws Exception {
+        Formula formula = new Formula();
+        formula.setMaterial(createSpecialItem((byte) 80, "Formula Scroll"));
+        formula.setRequiredEquip(createTemplateEquipment((short) 100, (byte) 0, 5000, -1, false));
+        formula.setResultEquip(createTemplateEquipment((short) 102, (byte) 0, 10000, -1, false));
+        FormulaManager.addFormula(formula);
+
+        new FormulaMessageHandler(recordingSender).handleMergeEquipments(
+                newSession(newUser(1)), new Message(Cmd.FOMULA, new byte[]{80, 2, 0}));
+
+        assertEquals(GameString.ITEM_CRAFT_FAILURE, lastCraftMessage());
+    }
+
+    private String tierNameFromGoldStats(EquipmentChest equip) {
+        int maxPoint = 0;
+        int minPoint = Integer.MAX_VALUE;
+        boolean hasMaxed = false;
+        boolean allNearMax = true;
+        for (int i = 0; i < 5; i++) {
+            int point = equip.getAddPoints()[i];
+            int percent = equip.getAddPercents()[i];
+            maxPoint = Math.max(maxPoint, point);
+            minPoint = Math.min(minPoint, point);
+            hasMaxed |= point == 30 || percent == 14;
+            allNearMax &= point >= 29 && percent >= 13;
+        }
+        if (hasMaxed) {
+            return "Tuyệt Tác";
+        }
+        if (allNearMax) {
+            return "Hoàn Mỹ";
+        }
+        // Điểm 27 có ở cả hai bậc: khi mọi điểm đều là 27 thì không suy ngược được, lấy theo thông báo
+        if (minPoint == 27 && maxPoint == 27) {
+            return lastCraftMessage().contains("[Thô Sơ]") ? "Thô Sơ" : "Tinh Xảo";
+        }
+        return maxPoint > 27 ? "Tinh Xảo" : "Thô Sơ";
+    }
+
+    private String lastCraftMessage() {
+        for (int i = sentMessages.size() - 1; i >= 0; i--) {
+            Message ms = sentMessages.get(i);
+            if (ms.getCommand() == Cmd.FOMULA) {
+                try {
+                    DataInputStream dis = new DataInputStream(new ByteArrayInputStream(ms.getData()));
+                    assertEquals(0, dis.readByte());
+                    return dis.readUTF();
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            }
+        }
+        throw new AssertionError("No craft result was sent");
     }
 
     @Test

@@ -109,7 +109,7 @@ public class FormulaMessageHandler extends BaseMessageHandler {
             return;
         }
 
-        boolean crafted = false;
+        String resultMessage = GameString.ITEM_CRAFT_FAILURE;
         boolean invalidFormula = false;
 
         synchronized (user) {
@@ -188,7 +188,9 @@ public class FormulaMessageHandler extends BaseMessageHandler {
                                     }
                                     user.updateInventory(null, requiredEquip, null, itemsToRemove);
                                     user.addEquipment(newEquip);
-                                    crafted = true;
+                                    resultMessage = GameString.createCraftSuccessMessage(
+                                            formula.getResultEquip().getName(), newEquip.getVipLevel(),
+                                            stats.tier(), hasMaterial ? 0 : materialPriceXu);
                                 }
                             }
                         }
@@ -200,7 +202,7 @@ public class FormulaMessageHandler extends BaseMessageHandler {
         if (invalidFormula) {
             return;
         }
-        sendFormulaProcessingResult(session, crafted ? GameString.ITEM_CRAFT_SUCCESS : GameString.ITEM_CRAFT_FAILURE);
+        sendFormulaProcessingResult(session, resultMessage);
     }
 
     private static boolean hasValidStatRanges(Formula formula) {

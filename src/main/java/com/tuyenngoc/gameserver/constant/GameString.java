@@ -1,5 +1,6 @@
 package com.tuyenngoc.gameserver.constant;
 
+import com.tuyenngoc.gameserver.util.EquipmentStatRoller.Tier;
 import com.tuyenngoc.gameserver.util.Utils;
 
 public class GameString {
@@ -34,7 +35,6 @@ public class GameString {
     public static final String MATERIAL_PURCHASE_LIMIT = "Bạn đã mua hết số lượng cho phép";
     public static final String CHEST_LOCKED_NO_SELL = "Rương đồ của bạn đang khóa không thể bán vật phẩm";
     public static final String ITEM_CRAFT_FAILURE = "Chế đồ thất bại";
-    public static final String ITEM_CRAFT_SUCCESS = "Chế đồ thành công";
     public static final String COMBINE_ERROR = "Không thể kết hợp";
     public static final String COMBINE_FAILURE = "Chúc bạn may mắn lần sau";
     public static final String FABRICATE_LIMIT_REACHED = "Đã hết lượt ghép vật phẩm này!";
@@ -87,6 +87,17 @@ public class GameString {
 
     public static String createSpinDailyLimitMessage(int dailyLimit) {
         return String.format("Bạn đã dùng hết %d lượt quay hôm nay. Quay lại vào ngày mai nhé!", dailyLimit);
+    }
+
+    /**
+     * @param xuPaid xu charged in place of the formula scroll, or 0 if a scroll was consumed
+     */
+    public static String createCraftSuccessMessage(String equipName, int equipLevel, Tier tier, int xuPaid) {
+        String opening = tier == Tier.RARE ? "TUYỆT TÁC! Bạn đã rèn được" : "Rèn thành công";
+        String payment = xuPaid > 0
+                ? String.format("Đã trừ %s xu.", Utils.formatThousands(xuPaid))
+                : "Đã dùng 1 công thức.";
+        return String.format("%s %s cấp %d [%s]. %s", opening, equipName, equipLevel, tier.getDisplayName(), payment);
     }
 
     public static String createInviteMessage(String username) {

@@ -30,22 +30,33 @@ public final class EquipmentStatRoller {
     /**
      * Quality tiers, in the order of {@link #TIER_WEIGHTS}. "Near max" means {@code max - 1}.
      */
-    enum Tier {
+    public enum Tier {
         /** Every stat close to its min. */
-        NORMAL,
+        NORMAL("Thô Sơ"),
         /** High stats, but never all near max. */
-        GOOD,
+        GOOD("Tinh Xảo"),
         /** Every stat exactly near max. */
-        FINE,
+        FINE("Hoàn Mỹ"),
         /** Every stat near max, with one to three of them at max. */
-        RARE
+        RARE("Tuyệt Tác");
+
+        private final String displayName;
+
+        Tier(String displayName) {
+            this.displayName = displayName;
+        }
+
+        public String getDisplayName() {
+            return displayName;
+        }
     }
 
     /**
+     * @param tier     quality tier the stats were rolled in
      * @param points   flat bonus per stat
      * @param percents percent bonus per stat
      */
-    public record RolledStats(byte[] points, byte[] percents) {
+    public record RolledStats(Tier tier, byte[] points, byte[] percents) {
     }
 
     /**
@@ -84,7 +95,7 @@ public final class EquipmentStatRoller {
             points[i] = (byte) stats.get(i).value;
             percents[i] = (byte) stats.get(STAT_COUNT + i).value;
         }
-        return new RolledStats(points, percents);
+        return new RolledStats(tier, points, percents);
     }
 
     private static int rollNearMin(Stat stat) {
