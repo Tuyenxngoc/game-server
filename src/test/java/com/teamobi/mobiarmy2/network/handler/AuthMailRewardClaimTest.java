@@ -5,7 +5,14 @@ import com.teamobi.mobiarmy2.dao.UserMailDAO;
 import com.teamobi.mobiarmy2.dto.UserMailDTO;
 import com.teamobi.mobiarmy2.entity.User;
 import com.teamobi.mobiarmy2.network.MessageSender;
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -90,5 +97,59 @@ class AuthMailRewardClaimTest {
         assertEquals(35, user.getLuong());
         assertEquals(600, user.getCurrentXp());
         assertEquals(3, sender.adminMessages.size());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "5000000000", "{\"amount\":5000000000}", "{\"amount\":-5000000000}",
+            "1.5", "{\"amount\":1.5}", "{\"amount\":", "{\"amount\":\"abc\"}"
+    })
+    void parseRewardAmountRejectsValuesThatAreNotExactInts(String rewardValue) {
+        assertEquals(0, UserMailDAO.parseRewardAmount(rewardValue));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"30000", "{\"amount\":30000}", "{\"xu\":30000}", "{\"value\":30000}"})
+    void parseRewardAmountAcceptsSupportedFormats(String rewardValue) {
+        assertEquals(30_000, UserMailDAO.parseRewardAmount(rewardValue));
+    }
+
+    @Test
+    void invalidMailsAreLoggedAndStayUnclaimedWithoutBlockingValidOnes() {
+        RecordingMessageSender sender = new RecordingMessageSender();
+        ApplicationContext.getInstance().registerBean(MessageSender.class, sender);
+        FakeUserMailDAO mailDAO = new FakeUserMailDAO(List.of(
+                new UserMailDTO(11L, 42, "Quá lớn", "a", "XU", "{\"amount\":5000000000}", "ADMIN", 1L),
+                new UserMailDTO(12L, 42, "Sai loại", "b", "ITEM", "{\"amount\":5}", "ADMIN", 2L),
+                new UserMailDTO(13L, 42, "Thiếu nhân vật", "c", "XP", "{\"amount\":5}", "ADMIN", 3L),
+                new UserMailDTO(14L, 42, "Hợp lệ", "d", "XU", "{\"amount\":100}", "ADMIN", 4L)
+        ));
+        AuthMessageHandler handler = new AuthMessageHandler(
+                null, null, null, null, mailDAO, null, null, null, null
+        );
+        User user = new User(null, null);
+        user.setUserId(42);
+        user.setXu(5000);
+
+        Logger logger = (Logger) LoggerFactory.getLogger(AuthMessageHandler.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            handler.claimPendingRewards(user);
+        } finally {
+            logger.detachAppender(appender);
+        }
+
+        assertEquals(5100, user.getXu());
+        assertEquals(Set.of(14L), mailDAO.claimedIds);
+        List<String> warnings = appender.list.stream()
+                .filter(event -> event.getLevel() == Level.WARN)
+                .map(ILoggingEvent::getFormattedMessage)
+                .toList();
+        assertEquals(3, warnings.size());
+        assertTrue(warnings.get(0).contains("mail 11 "));
+        assertTrue(warnings.get(1).contains("mail 12 "));
+        assertTrue(warnings.get(2).contains("mail 13 "));
     }
 }

@@ -320,7 +320,10 @@ public class AuthMessageHandler extends BaseMessageHandler {
         List<UserMailDTO> unclaimedMails = userMailDAO.findUnclaimedByUserId(user.getUserId());
         for (UserMailDTO mail : unclaimedMails) {
             int amount = UserMailDAO.parseRewardAmount(mail.getRewardValue());
+            // Thư lỗi được giữ ở trạng thái chưa nhận để admin sửa dữ liệu, lần đăng nhập sau sẽ nhận được
             if (amount <= 0) {
+                log.warn("Skipped mail {} of user {}: invalid reward_value '{}'",
+                        mail.getUserMailId(), user.getUserId(), mail.getRewardValue());
                 continue;
             }
             String rewardType = mail.getRewardType();
@@ -328,9 +331,13 @@ public class AuthMessageHandler extends BaseMessageHandler {
             boolean isLuong = UserMailDAO.REWARD_TYPE_LUONG.equalsIgnoreCase(rewardType);
             boolean isXp = UserMailDAO.REWARD_TYPE_XP.equalsIgnoreCase(rewardType);
             if (!isXu && !isLuong && !isXp) {
+                log.warn("Skipped mail {} of user {}: unsupported reward_type '{}'",
+                        mail.getUserMailId(), user.getUserId(), rewardType);
                 continue;
             }
             if (isXp && (user.getXps() == null || user.getLevels() == null || user.getPoints() == null)) {
+                log.warn("Skipped mail {} of user {}: character data is not loaded for XP reward",
+                        mail.getUserMailId(), user.getUserId());
                 continue;
             }
 

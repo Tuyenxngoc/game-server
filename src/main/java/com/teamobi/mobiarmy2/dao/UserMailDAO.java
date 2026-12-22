@@ -120,6 +120,8 @@ public class UserMailDAO {
     /**
      * Parses a numeric reward amount from JSON reward_value.
      * Supports {"amount": 30000}, {"xu": 30000}, {"luong": 100}, {"xp": 1000000}, {"value": 30000}, or a bare JSON number 30000.
+     *
+     * @return the amount, or 0 if it is missing, malformed, fractional or outside the int range
      */
     public static int parseRewardAmount(String rewardValueJson) {
         if (rewardValueJson == null || rewardValueJson.isBlank()) {
@@ -128,14 +130,14 @@ public class UserMailDAO {
         try {
             JsonElement element = JsonParser.parseString(rewardValueJson);
             if (element.isJsonPrimitive() && element.getAsJsonPrimitive().isNumber()) {
-                return element.getAsInt();
+                return element.getAsBigDecimal().intValueExact();
             }
             if (element.isJsonObject()) {
                 JsonObject obj = element.getAsJsonObject();
                 for (String key : new String[]{"amount", "xu", "luong", "xp", "value"}) {
                     JsonElement val = obj.get(key);
                     if (val != null && val.isJsonPrimitive() && val.getAsJsonPrimitive().isNumber()) {
-                        return val.getAsInt();
+                        return val.getAsBigDecimal().intValueExact();
                     }
                 }
             }
