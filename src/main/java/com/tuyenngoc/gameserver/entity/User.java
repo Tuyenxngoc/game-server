@@ -23,6 +23,7 @@ import java.io.IOException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -30,6 +31,16 @@ import java.util.Set;
 @Getter
 @Setter
 public class User {
+    // shopOrder dùng chung cho các món cùng bộ (bạc, vàng, kim cương...) nên đóng vai trò mã bộ
+    private static final Comparator<EquipmentChest> EQUIPMENT_DISPLAY_ORDER = Comparator
+            .comparingInt((EquipmentChest e) -> e.getEquipment().getCharacterId())
+            .thenComparingInt(e -> e.getEquipment().getShopOrder())
+            .thenComparingInt(e -> e.getEquipment().getEquipType())
+            .thenComparingInt(EquipmentChest::getVipLevel)
+            .thenComparingInt(EquipmentChest::getKey);
+    private static final Comparator<SpecialItemChest> SPECIAL_ITEM_DISPLAY_ORDER =
+            Comparator.comparingInt(i -> i.getItem().getId());
+
     private final Session session;
     private final MessageSender messageSender;
     private volatile UserState state = UserState.WAITING;
@@ -915,12 +926,17 @@ public class User {
         }
     }
 
-    public void sendInventoryInfo() {
+    public synchronized void sendInventoryInfo() {
+        List<EquipmentChest> equipments = new ArrayList<>(equipmentChest.values());
+        equipments.sort(EQUIPMENT_DISPLAY_ORDER);
+        List<SpecialItemChest> specialItems = new ArrayList<>(specialItemChest.values());
+        specialItems.sort(SPECIAL_ITEM_DISPLAY_ORDER);
+
         try {
             Message ms = new Message(Cmd.INVENTORY);
             DataOutputStream ds = ms.writer();
-            ds.writeByte(equipmentChest.size());
-            for (EquipmentChest equipment : equipmentChest.values()) {
+            ds.writeByte(equipments.size());
+            for (EquipmentChest equipment : equipments) {
                 ds.writeInt(equipment.getKey());
                 ds.writeByte(equipment.getEquipment().getCharacterId());
                 ds.writeByte(equipment.getEquipment().getEquipType());
@@ -945,8 +961,8 @@ public class User {
             ms = new Message(Cmd.MATERIAL);
             ds = ms.writer();
             ds.writeByte(0);
-            ds.writeByte(specialItemChest.size());
-            for (SpecialItemChest item : specialItemChest.values()) {
+            ds.writeByte(specialItems.size());
+            for (SpecialItemChest item : specialItems) {
                 ds.writeByte(item.getItem().getId());
                 ds.writeShort(item.getQuantity());
                 ds.writeUTF(item.getItem().getName());
